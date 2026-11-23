@@ -367,13 +367,32 @@ window.filterSub = function(subName, btnElement) {
 }
 
 function renderList() {
+    let searchInput = document.getElementById("searchProductInput");
+    let keyword = searchInput ? searchInput.value.toLowerCase().trim() : "";
     let html = "";
+
     for(let id in currentCategoryData) {
         let p = currentCategoryData[id];
-        if(activeSubCategory === "ALL" || p.subcategory === activeSubCategory) html += createCardHTML(id, p);
+        let matchSub = (activeSubCategory === "ALL" || p.subcategory === activeSubCategory);
+        let matchSearch = !keyword || 
+            (p.name && p.name.toLowerCase().includes(keyword)) || 
+            (p.category && p.category.toLowerCase().includes(keyword)) || 
+            (p.subcategory && p.subcategory.toLowerCase().includes(keyword));
+
+        if(matchSub && matchSearch) {
+            html += createCardHTML(id, p);
+        }
     }
-    document.getElementById("listItems").innerHTML = html;
-    window.initCardCountdowns(); // <--- TAMBAHKAN BARIS INI COY
+
+    document.getElementById("listItems").innerHTML = html || `
+        <div style="grid-column: 1 / -1; text-align: center; padding: 40px 20px; color: #94a3b8; background: #1e293b; border-radius: 12px; border: 1px dashed #334155;">
+            Produk "<b>${keyword}</b>" tidak ditemukan.
+        </div>`;
+    window.initCardCountdowns();
+}
+
+window.searchProductLogic = function() {
+    renderList();
 }
 
 window.openProduct = function(id) {
@@ -586,8 +605,8 @@ window.showCartPrice = function() {
         if(serviceFeeRow) serviceFeeRow.style.display = "none";
     }
 
-    // --- LOGIKA BIAYA SISTEM 0.5% ---
-    let systemFee = Math.floor(roundedFinal * 0.005);
+    // --- LOGIKA BIAYA SISTEM 0.5% + KODE UNIK ---
+    let systemFee = Math.floor(roundedFinal * 0.005) + window.kodeUnik;
     let systemFeeRow = document.getElementById("sumSystemFeeRow");
     let systemFeeText = document.getElementById("sumSystemFee");
     
@@ -618,10 +637,17 @@ window.applyDiscount = async function() {
         currentDiscountCode = code;
         showToast("Diskon " + discountPercent + "% berhasil diterapkan!", "rgb(0, 248, 12)");
 
-        // [TWEAK] Kita ambil harga terbaru dari Cloudflare, bukan nembak Firebase lagi!
-        const products = await window.getProductsData();
-        if(products && products[selectedProductID]) showPrice(products[selectedProductID]);
-    } catch(err) { console.error(err); showToast("Terjadi kesalahan sistem!", "red"); }
+        // FIX: Cek apakah sedang di mode keranjang atau beli langsung
+        if (window.isCartMode) {
+            window.showCartPrice();
+        } else {
+            const products = await window.getProductsData();
+            if(products && products[selectedProductID]) showPrice(products[selectedProductID]);
+        }
+    } catch(err) { 
+        console.error(err); 
+        showToast("Terjadi kesalahan sistem!", "red"); 
+    }
 }
 
 /* ==========================================
@@ -1575,8 +1601,21 @@ window.setTransactionProgress = function(step) {
    SISTEM PENGATURAN WEB DINAMIS (FULL SYNC)
 ========================================== */
 document.addEventListener("DOMContentLoaded", () => {
-    // Dengerin data setting/web dari Firebase secara real-time
+    if (!window.db || !window.ref || !window.onValue) return;
+
     const settingsRef = window.ref(window.db, "settings/web");
+
+    // Helper untuk update/buat tag <meta> SEO secara otomatis
+    const setMetaTag = (name, content) => {
+        if (!content) return;
+        let meta = document.querySelector(`meta[name="${name}"]`);
+        if (!meta) {
+            meta = document.createElement("meta");
+            meta.setAttribute("name", name);
+            document.head.appendChild(meta);
+        }
+        meta.setAttribute("content", content);
+    };
     
     window.onValue(settingsRef, (snapshot) => {
         if(snapshot.exists()) {
@@ -1589,11 +1628,15 @@ document.addEventListener("DOMContentLoaded", () => {
                 window.hideMaintenanceScreen();
             }
 
-            // 2. UPDATE NAMA BRAND & SEO TITLE
+            // 2. UPDATE NAMA BRAND & SEO (TITLE, KEYWORDS, DESCRIPTION)
+            if(data.seoTitle || data.name) {
+                document.title = data.seoTitle || data.name;
+            }
             if(data.name) {
-                document.title = data.seoTitle || data.name; 
                 document.querySelectorAll(".header-left h2, .ff-logo h2").forEach(el => el.innerText = data.name);
             }
+            setMetaTag("keywords", data.seoKeywords);
+            setMetaTag("description", data.seoDesc);
 
             // 3. UPDATE LOGO & FAVICON
             if(data.logoUrl) {
@@ -1604,9 +1647,10 @@ document.addEventListener("DOMContentLoaded", () => {
                 if(favicon) favicon.href = data.faviconUrl;
             }
 
-            // 4. UPDATE LINK WHATSAPP SUPPORT
+            // 4. UPDATE LINK WHATSAPP & EMAIL SUPPORT
+            let waNumber = "6283898777946";
             if(data.wa) {
-                let waNumber = data.wa.startsWith("0") ? "62" + data.wa.substring(1) : data.wa;
+                waNumber = data.wa.startsWith("0") ? "62" + data.wa.substring(1) : data.wa;
                 let waLinks = document.querySelectorAll("a[href^='https://wa.me/']");
                 waLinks.forEach(link => link.href = `https://wa.me/${waNumber}`);
                 
@@ -1614,7 +1658,57 @@ document.addEventListener("DOMContentLoaded", () => {
                 if(footerWaText) footerWaText.innerText = `📞 +${waNumber}`;
             }
 
-            // 5. UPDATE BANNER SLIDER HOMEPAGE
+            if(data.email) {
+                let footerEmailText = document.querySelector(".ff-contact-list li:nth-child(2)");
+                if(footerEmailText) footerEmailText.innerText = `✉️ ${data.email}`;
+            }
+
+            // 5. UPDATE SOSIAL MEDIA FOOTER (WA, IG, TIKTOK, YOUTUBE)
+            let socialsContainer = document.querySelector(".ff-socials");
+            if(socialsContainer) {
+                socialsContainer.style.flexWrap = "wrap";
+                let socialHtml = `
+                    <a href="https://wa.me/${waNumber}" target="_blank">
+                        <img src="https://upload.wikimedia.org/wikipedia/commons/6/6b/WhatsApp.svg" alt="WA"> WhatsApp
+                    </a>
+                `;
+                if(data.ig) {
+                    socialHtml += `
+                        <a href="${data.ig}" target="_blank">
+                            <img src="https://upload.wikimedia.org/wikipedia/commons/e/e7/Instagram_logo_2016.svg" alt="IG"> Instagram
+                        </a>
+                    `;
+                }
+                if(data.tiktok) {
+                    socialHtml += `
+                        <a href="${data.tiktok}" target="_blank">
+                            <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><path d="M19.59 6.69a4.83 4.83 0 0 1-3.77-4.25V2h-3.45v13.67a2.89 2.89 0 0 1-5.2 1.74 2.89 2.89 0 0 1 2.31-4.64 2.93 2.93 0 0 1 .88.13V9.4a6.84 6.84 0 0 0-1-.05A6.33 6.33 0 0 0 5 20.1a6.34 6.34 0 0 0 10.86-4.43v-7a8.16 8.16 0 0 0 4.77 1.52v-3.4a4.85 4.85 0 0 1-1-.1z"/></svg> TikTok
+                        </a>
+                    `;
+                }
+                if(data.yt) {
+                    socialHtml += `
+                        <a href="${data.yt}" target="_blank">
+                            <svg viewBox="0 0 24 24" width="18" height="18" fill="#ef4444"><path d="M23.498 6.186a3.016 3.016 0 0 0-2.122-2.136C19.505 3.545 12 3.545 12 3.545s-7.505 0-9.377.505A3.017 3.017 0 0 0 .502 6.186C0 8.07 0 12 0 12s0 3.93.502 5.814a3.016 3.016 0 0 0 2.122 2.136c1.871.505 9.376.505 9.376.505s7.505 0 9.377-.505a3.015 3.015 0 0 0 2.122-2.136C24 15.93 24 12 24 12s0-3.93-.502-5.814zM9.545 15.568V8.432L15.818 12l-6.273 3.568z"/></svg> YouTube
+                        </a>
+                    `;
+                }
+                socialsContainer.innerHTML = socialHtml;
+            }
+
+            // 6. UPDATE TEKS PENGUMUMAN (MARQUEE PROMO)
+            let marqueeBar = document.getElementById("promoMarqueeBar");
+            let marqueeText = document.getElementById("promoMarqueeText");
+            if(marqueeBar && marqueeText) {
+                if(data.marquee && data.marquee.trim() !== "") {
+                    marqueeText.innerText = data.marquee;
+                    marqueeBar.style.display = "block";
+                } else {
+                    marqueeBar.style.display = "none";
+                }
+            }
+
+            // 7. UPDATE BANNER SLIDER HOMEPAGE
             if(data.bannerUrls) {
                 let sliderContainer = document.getElementById("bannerSlider");
                 if(sliderContainer) {
@@ -1635,13 +1729,13 @@ document.addEventListener("DOMContentLoaded", () => {
                 }
             }
 
-            // 6. UPDATE HALAMAN SYARAT & KETENTUAN (T&C)
+            // 8. UPDATE HALAMAN SYARAT & KETENTUAN (T&C)
             if(data.terms) {
                 let termsContent = document.querySelector("#termsPage .info-content");
                 if(termsContent) termsContent.innerHTML = data.terms.replace(/\\n|\n/g, "<br><br>"); 
             }
 
-            // 7. UPDATE HALAMAN FAQ
+            // 9. UPDATE HALAMAN FAQ
             if(data.faq) {
                 let faqContainer = document.querySelector("#faqPage .faq-container");
                 if(faqContainer) {
