@@ -56,13 +56,16 @@
         }
     </style>
 </head>
-<body>
+
+<body class="light-theme">
 
     <header>
         <div class="header-left" style="display: flex; align-items: center; gap: 10px;">
             <img id="header-logo" src="https://i.imgur.com/lqX0zmI.jpeg" alt="logo" onclick="window.location.href='index.html'" style="cursor: pointer;">
             <h2 onclick="window.location.href='index.html'" style="cursor: pointer;">REVINE VAULT</h2>
         </div>
+        
+        <button type="button" class="theme-toggle-btn" onclick="window.toggleTheme()" title="Ganti Tema" aria-label="Ganti Tema"></button>
         
         <div class="nav-menu-desktop">
             <a href="checkout.html?mode=cart" style="color: #f59e0b; display: flex; align-items: center; gap: 5px;">
