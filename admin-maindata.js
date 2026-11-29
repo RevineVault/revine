@@ -211,25 +211,101 @@ window.deleteProduct = async function(id, name) {
 }
 
 function renderVoucherTable(vouchers) {
+    window.allVouchers = vouchers || {};
     let html = "";
-    for(let code in vouchers){
-        let d = vouchers[code];
-        html += `<tr><td><b>${code}</b></td><td>${d.percent}%</td><td>${d.used || 0} / ${d.maxUse}</td><td>${d.exp}</td>
-        <td><button class="action-btn delete-btn" onclick="window.deleteDiscount('${code}')">Hapus</button></td></tr>`;
+    for(let code in window.allVouchers){
+        let d = window.allVouchers[code];
+        let safeCode = code.replace(/'/g, "\\'");
+        html += `<tr>
+            <td><b>${code}</b></td>
+            <td>${d.percent}%</td>
+            <td>${d.used || 0} / ${d.maxUse}</td>
+            <td>${d.exp}</td>
+            <td>
+                <button class="action-btn edit-btn" onclick="window.editDiscount('${safeCode}')">Edit</button>
+                <button class="action-btn delete-btn" onclick="window.deleteDiscount('${safeCode}')">Hapus</button>
+            </td>
+        </tr>`;
     }
     document.getElementById("tableBodyDisc").innerHTML = html || `<tr><td colspan="5" style="text-align:center;">Belum ada voucher.</td></tr>`;
 }
 
 window.saveDiscount = async function() {
     let code = document.getElementById("discCode").value.toUpperCase().trim();
+    let percent = parseFloat(document.getElementById("discPercent").value);
+    let maxUse = parseInt(document.getElementById("discMax").value, 10);
+    let exp = document.getElementById("discExp").value;
+    let isEdit = document.getElementById("discIsEdit").value;
+
     if(!code) return alert("Isi kode voucher!");
-    let payload = { percent: parseFloat(document.getElementById("discPercent").value), maxUse: parseInt(document.getElementById("discMax").value), exp: document.getElementById("discExp").value, used: 0 };
-    await set(ref(db, "discountCodes/" + code), payload);
-    logAdminAction(`Buat Voucher: ${code}`); alert("✅ Voucher Disimpan!"); document.querySelectorAll("#tab-diskon input").forEach(i => i.value = "");
+    if(isNaN(percent) || percent <= 0) return alert("Isi persen diskon yang valid!");
+    if(isNaN(maxUse) || maxUse <= 0) return alert("Isi maksimal pakai yang valid!");
+    if(!exp) return alert("Pilih tanggal kadaluarsa!");
+
+    try {
+        // Ambil data lama supaya jumlah pemakaian (used) tidak ter-reset jadi 0
+        let oldSnap = await get(ref(db, "discountCodes/" + code));
+        let currentUsed = oldSnap.exists() ? (parseInt(oldSnap.val().used, 10) || 0) : 0;
+
+        let payload = { percent, maxUse, exp, used: currentUsed };
+        await set(ref(db, "discountCodes/" + code), payload);
+
+        if(isEdit || oldSnap.exists()) {
+            logAdminAction(`Edit Voucher: ${code} (${percent}%, kuota ${maxUse})`);
+            alert("✅ Voucher Berhasil Diperbarui!");
+        } else {
+            logAdminAction(`Buat Voucher: ${code} (${percent}%, kuota ${maxUse})`);
+            alert("✅ Voucher Baru Disimpan!");
+        }
+        window.resetDiscountForm();
+    } catch(e) {
+        alert("Gagal menyimpan voucher: " + e.message);
+    }
+}
+
+window.editDiscount = function(code) {
+    let d = (window.allVouchers || {})[code];
+    if(!d) return;
+
+    document.getElementById("discIsEdit").value = code;
+    let codeInput = document.getElementById("discCode");
+    codeInput.value = code;
+    codeInput.readOnly = true;
+    codeInput.style.opacity = "0.7";
+    codeInput.style.cursor = "not-allowed";
+
+    document.getElementById("discPercent").value = d.percent;
+    document.getElementById("discMax").value = d.maxUse;
+    document.getElementById("discExp").value = d.exp;
+
+    document.getElementById("formTitleDisc").innerText = "📝 Mengedit Voucher: " + code;
+    let cancelBtn = document.getElementById("cancelEditDisc");
+    if(cancelBtn) cancelBtn.style.display = "block";
+    window.scrollTo(0, 0);
+}
+
+window.resetDiscountForm = function() {
+    document.getElementById("discIsEdit").value = "";
+    let codeInput = document.getElementById("discCode");
+    codeInput.value = "";
+    codeInput.readOnly = false;
+    codeInput.style.opacity = "1";
+    codeInput.style.cursor = "text";
+
+    document.getElementById("discPercent").value = "";
+    document.getElementById("discMax").value = "";
+    document.getElementById("discExp").value = "";
+
+    document.getElementById("formTitleDisc").innerText = "Kelola Kode Voucher";
+    let cancelBtn = document.getElementById("cancelEditDisc");
+    if(cancelBtn) cancelBtn.style.display = "none";
 }
 
 window.deleteDiscount = async function(code) {
-    if(confirm("Hapus voucher?")) { await remove(ref(db, "discountCodes/" + code)); logAdminAction(`Hapus Voucher: ${code}`); }
+    if(confirm(`Yakin hapus voucher ${code}?`)) {
+        await remove(ref(db, "discountCodes/" + code));
+        logAdminAction(`Hapus Voucher: ${code}`);
+    }
 }
 
 /* ==========================================

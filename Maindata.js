@@ -12,6 +12,7 @@ let pendingOrderData = null;
 let currentOrderId = ""; 
 // Bikin kode unik global (0 - 100) biar nggak berubah pas ganti metode pembayaran
 window.kodeUnik = Math.floor(Math.random() * 101);
+window.adminWA = "6283898777946"; // Nomor default jika Firebase belum selesai memuat
 
 // ================= FITUR KERANJANG =================
 window.isCartMode = false;
@@ -899,10 +900,10 @@ window.listenToOrderStatus = function(orderId) {
 }
 
 window.konfirmasiKeWA = function() {
+    let adminWA = window.adminWA || "6283898777946";
     let textWA = `*ORDER REVINE VAULT*\n\nOrder ID: *${currentOrderId}*\nStatus di Web: Selesai\n\n_Halo admin, pembayaran pesanan saya sudah dikonfirmasi. Mohon data pesanannya ya!_`;
-    window.open("https://wa.me/6283898777946?text=" + encodeURIComponent(textWA));
+    window.open(`https://wa.me/${adminWA}?text=${encodeURIComponent(textWA)}`, "_blank");
 }
-
 /* ==========================================
    TIMER & EXPIRED LOGIC
 ========================================== */
@@ -1145,6 +1146,7 @@ if (orderData) {
             document.getElementById("payProductName").innerText = orderData.productName;
             document.getElementById("payMethodDisplay").innerText = orderData.payment;
             document.getElementById("payWANumber").innerText = orderData.waNumber;
+            document.getElementById("payCatatan").innerText = orderData.catatan || orderData.note || "-";
             document.getElementById("payTotalDisplay").innerText = "Rp" + Math.floor(orderData.price).toLocaleString();
             
             setPaymentInstruction(orderData.payment);
@@ -1175,7 +1177,10 @@ if (orderData.status !== "Selesai" && !orderData.status.includes("Batal") && !or
 
 document.addEventListener("DOMContentLoaded", async () => {
     const isCheckoutPage = window.location.pathname.includes("checkout");
+    const isHistoryPage = window.location.pathname.includes("history");
 
+    // Stop di sini jika sedang di halaman riwayat agar tidak memaksa load katalog beranda
+    if (isHistoryPage) return;
 
     // === JIKA USER LAGI DI HALAMAN CHECKOUT ===
     if (isCheckoutPage) {
@@ -1480,6 +1485,9 @@ window.checkCategoryScroll = function() {
 }
 
 document.addEventListener("DOMContentLoaded", () => {
+    if (!window.db || !window.ref || !window.set) return;
+
+    let today = new Date();
     let catContainer = document.getElementById('categoryContainer');
     if(catContainer) {
         catContainer.addEventListener('scroll', checkCategoryScroll);
@@ -1650,13 +1658,21 @@ document.addEventListener("DOMContentLoaded", () => {
             // 4. UPDATE LINK WHATSAPP & EMAIL SUPPORT
             let waNumber = "6283898777946";
             if(data.wa) {
-                waNumber = data.wa.startsWith("0") ? "62" + data.wa.substring(1) : data.wa;
-                let waLinks = document.querySelectorAll("a[href^='https://wa.me/']");
-                waLinks.forEach(link => link.href = `https://wa.me/${waNumber}`);
-                
-                let footerWaText = document.querySelector(".ff-contact-list li:first-child");
-                if(footerWaText) footerWaText.innerText = `📞 +${waNumber}`;
+                let cleanWa = String(data.wa).replace(/\D/g, "");
+                if(cleanWa) {
+                    waNumber = cleanWa.startsWith("0") ? "62" + cleanWa.substring(1) : cleanWa;
+                }
             }
+            window.adminWA = waNumber;
+
+            let waLinks = document.querySelectorAll("a[href^='https://wa.me/']");
+            waLinks.forEach(link => link.href = `https://wa.me/${waNumber}`);
+
+            let maintWaBtn = document.getElementById("maintenanceWaBtn");
+            if(maintWaBtn) maintWaBtn.href = `https://wa.me/${waNumber}`;
+
+            let footerWaText = document.querySelector(".ff-contact-list li:first-child");
+            if(footerWaText) footerWaText.innerText = `📞 +${waNumber}`;
 
             if(data.email) {
                 let footerEmailText = document.querySelector(".ff-contact-list li:nth-child(2)");
@@ -1768,13 +1784,16 @@ window.showMaintenanceScreen = function() {
             <p style="color: #cbd5e1; font-size: 15px; max-width: 400px; line-height: 1.6; margin-bottom: 25px;">
                 Revine Vault sedang dalam masa perbaikan atau pembaruan sistem. Silakan kembali beberapa saat lagi ya!
             </p>
-            <a href="https://wa.me/6283898777946" style="background: #0ea5e9; color: white; text-decoration: none; padding: 12px 24px; border-radius: 8px; font-weight: bold; transition: 0.3s; box-shadow: 0 5px 15px rgba(14, 165, 233, 0.4);">Hubungi Admin</a>
+            <a id="maintenanceWaBtn" href="https://wa.me/${window.adminWA || '6283898777946'}" target="_blank" style="background: #0ea5e9; color: white; text-decoration: none; padding: 12px 24px; border-radius: 8px; font-weight: bold; transition: 0.3s; box-shadow: 0 5px 15px rgba(14, 165, 233, 0.4);">Hubungi Admin</a>
         `;
         document.body.appendChild(screen);
     }
     screen.style.display = "flex";
     document.body.style.overflow = "hidden"; // Kunci scroll layar pembeli
 }
+
+let maintWaBtn = document.getElementById("maintenanceWaBtn");
+    if(maintWaBtn) maintWaBtn.href = `https://wa.me/${window.adminWA || "6283898777946"}`;
 
 window.hideMaintenanceScreen = function() {
     let screen = document.getElementById("maintenanceOverlay");

@@ -1190,36 +1190,33 @@ body {
     width: 100%;
 }
 
-/* === DEFAULT DESKTOP: Rata Tengah & Anti Gepeng === */
-/* === DEFAULT DESKTOP: Paksa Sebaris Bagi 9 Kolom Rata === */
+/* === DEFAULT DESKTOP: Bagi Rata Otomatis Sesuai Jumlah Kategori === */
 .category-grid {
-    display: grid !important; 
-    grid-template-columns: repeat(9, 1fr) !important; /* KUNCI: Paksa bagi 9 kolom seimbang */
-    gap: 10px !important; /* Spasi kita rapetin dikit biar gak sesak */
+    display: flex !important;
+    flex-wrap: nowrap !important;
+    gap: 10px !important;
     width: 100% !important;
-    overflow-x: visible !important; 
+    overflow-x: visible !important;
     padding: 15px 0 !important;
 }
 
 .category-card {
-    flex: none !important; 
-    width: 100% !important; /* KUNCI: Lebar ngikutin otomatis jatah grid-nya */
-    padding: 15px 5px !important; 
+    flex: 1 1 0 !important;
+    min-width: 0 !important;
+    padding: 15px 8px !important;
 }
 
-/* Sembunyikan tombol panah di desktop karena ga butuh scroll */
-.scroll-btn {
-    display: none !important;
-}
-
-/* === LAYAR TABLET & HP (DI BAWAH 992px): Otomatis Aktifkan Fitur Scroll === */
-@media (max-width: 992px) {
+/* === LAYAR TABLET & HP (DI BAWAH 850px): Aktifkan Scroll Horizontal === */
+@media (max-width: 850px) {
     .category-grid {
-        flex-wrap: nowrap !important; /* Paksa sebaris lagi buat digeser/scroll di HP */
-        justify-content: flex-start !important; /* Balikin rata kiri dari awal */
-        overflow-x: auto !important; 
+        display: flex !important;
+        flex-wrap: nowrap !important;
+        justify-content: flex-start !important;
+        overflow-x: auto !important;
         scroll-behavior: smooth;
         scrollbar-width: none;
+        -webkit-overflow-scrolling: touch;
+        padding: 15px 4px !important;
     }
 
     .category-grid::-webkit-scrollbar {
@@ -1227,39 +1224,9 @@ body {
     }
 
     .category-card {
-        flex: 0 0 130px !important; /* Balikin lebar kartu jadi fix pas di-scroll */
+        flex: 0 0 130px !important;
         width: 130px !important;
     }
-
-    /* Tampilkan kembali tombol panah hanya di layar HP/Tablet */
-    .scroll-btn {
-        position: absolute;
-        top: 50%;
-        transform: translateY(-50%);
-        background: rgba(15, 23, 42, 0.9);
-        color: white;
-        border: 1px solid #334155;
-        border-radius: 50%;
-        width: 36px;
-        height: 36px;
-        display: flex !important; /* Paksa muncul di device kecil */
-        align-items: center;
-        justify-content: center;
-        cursor: pointer;
-        z-index: 15;
-        backdrop-filter: blur(5px);
-        transition: 0.3s ease;
-        font-size: 14px;
-    }
-
-    .scroll-btn:hover {
-        background: #0ea5e9;
-        border-color: #0ea5e9;
-        box-shadow: 0 5px 15px rgba(14, 165, 233, 0.4);
-    }
-
-    .left-btn { left: -10px; }
-    .right-btn { right: -10px; }
 }
 
 /* === KHUSUS LAYAR HP KECIL (DI BAWAH 600px) === */
@@ -1268,19 +1235,13 @@ body {
         flex: 0 0 115px !important;
         width: 115px !important;
         font-size: 11px !important;
-        padding: 12px 5px !important;
+        padding: 12px 6px !important;
     }
+
     .category-card svg {
         width: 26px !important;
         height: 26px !important;
     }
-    .scroll-btn {
-        width: 30px;
-        height: 30px;
-        font-size: 12px;
-    }
-    .left-btn { left: -5px; }
-    .right-btn { right: -5px; }
 }
 
 

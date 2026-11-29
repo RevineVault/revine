@@ -109,8 +109,9 @@ document.addEventListener("DOMContentLoaded", () => {
                     
                     // --- FIX: KASIH PERINTAH ONCLICK BIAR BISA KE WA ---
                     btnConfirmWA.onclick = function() {
+                        let adminWA = window.adminWA || "6283898777946";
                         let textWA = `*KONFIRMASI MANUAL - REVINE VAULT*\n\nOrder ID: *${activeOrderId}*\n\n_Halo admin, sistem otomatis gagal membaca struk saya. Saya lampirkan bukti transfernya di sini ya._`;
-                        window.open("https://wa.me/6283898777946?text=" + encodeURIComponent(textWA), "_blank");
+                        window.open(`https://wa.me/${adminWA}?text=${encodeURIComponent(textWA)}`, "_blank");
                     };
                 }
                 
@@ -148,8 +149,9 @@ document.addEventListener("DOMContentLoaded", () => {
                 
                 // --- FIX: KASIH PERINTAH ONCLICK JUGA PAS ERROR ---
                 btnConfirmWA.onclick = function() {
+                    let adminWA = window.adminWA || "6283898777946";
                     let textWA = `*KONFIRMASI MANUAL - REVINE VAULT*\n\nOrder ID: *${activeOrderId}*\n\n_Halo admin, sistem error saat memindai struk. Saya kirimkan bukti transfernya manual ya._`;
-                    window.open("https://wa.me/6283898777946?text=" + encodeURIComponent(textWA), "_blank");
+                    window.open(`https://wa.me/${adminWA}?text=${encodeURIComponent(textWA)}`, "_blank");
                 };
             }
             
