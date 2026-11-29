@@ -303,21 +303,11 @@
                         <h3 class="step-title">Pilih Pembayaran</h3>
                     </div>
                     
-                    <div class="payment-grid" style="grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 15px;">
-                        <div class="pay-card active" onclick="selectPayment('QRIS', this)" style="border-radius: 12px;">
-                            <img src="https://upload.wikimedia.org/wikipedia/commons/a/a2/Logo_QRIS.svg" alt="QRIS">
-                        </div>
-                        <div class="pay-card" onclick="selectPayment('Dana', this)" style="border-radius: 12px;">
-                            <img src="https://upload.wikimedia.org/wikipedia/commons/7/72/Logo_dana_blue.svg" alt="Dana" style="height: 20px;">
-                        </div>
-                        <div class="pay-card" onclick="selectPayment('Gopay', this)" style="border-radius: 12px;">
-                            <img src="https://upload.wikimedia.org/wikipedia/commons/8/86/Gopay_logo.svg" alt="Gopay">
-                        </div>
-                        <div class="pay-card" onclick="selectPayment('ShopeePay', this)" style="border-radius: 12px;">
-                            <img src="https://i.imgur.com/vYVoXPW.jpeg" alt="ShopeePay" style="height: 25px; object-fit: contain;">
-                        </div>
+                    <div id="paymentAccordionContainer" class="pay-accordion-list">
+                        <div style="text-align:center; padding: 20px; color: #94a3b8; font-size: 13px;">Memuat metode pembayaran...</div>
                     </div>
                     <input type="hidden" id="payMethod" value="QRIS">
+                    <input type="hidden" id="payOptionId" value="">
                 </div>
 
                 <!-- Step 3: Kode Promo & Ringkasan -->
@@ -351,7 +341,7 @@
                             <span class="invoice-detail-value" id="sumServiceFee" style="color: #f59e0b;">-</span>
                         </div>
                         <div class="invoice-detail-row" id="sumSystemFeeRow">
-                            <span class="invoice-detail-label" style="color: #94a3b8;">Biaya Sistem (0.5%):</span>
+                            <span class="invoice-detail-label" style="color: #94a3b8;">Biaya Pembayaran <span id="sumSystemFeeLabel">(0.5%)</span>:</span>
                             <span class="invoice-detail-value" id="sumSystemFee" style="color: #f59e0b;">-</span>
                         </div>
                         <div style="border-bottom: 2px dashed #334155; margin: 15px 0;"></div>

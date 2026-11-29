@@ -1803,3 +1803,161 @@ body {
 @media (min-width: 851px) {
     .cat-scroll-btn { display: none !important; }
 }
+
+
+/* ================= ACCORDION PEMBAYARAN MODERN ================= */
+.pay-accordion-list {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.pay-acc-group {
+    background: #0f172a;
+    border: 1px solid #334155;
+    border-radius: 14px;
+    overflow: hidden;
+    transition: border-color 0.25s ease;
+}
+
+.pay-acc-group.open {
+    border-color: rgba(14, 165, 233, 0.5);
+}
+
+.pay-acc-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 15px 18px;
+    cursor: pointer;
+    font-weight: 800;
+    font-size: 15px;
+    color: white;
+    background: rgba(30, 41, 59, 0.55);
+    user-select: none;
+    transition: background 0.2s;
+}
+
+.pay-acc-header:hover {
+    background: rgba(30, 41, 59, 0.9);
+}
+
+.pay-acc-chevron {
+    width: 26px;
+    height: 26px;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.08);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: transform 0.3s ease;
+    color: #cbd5e1;
+}
+
+.pay-acc-group.open .pay-acc-chevron {
+    transform: rotate(180deg);
+    background: rgba(14, 165, 233, 0.2);
+    color: #38bdf8;
+}
+
+.pay-acc-body {
+    display: none;
+    padding: 12px;
+    flex-direction: column;
+    gap: 10px;
+    border-top: 1px solid #1e293b;
+}
+
+.pay-acc-group.open .pay-acc-body {
+    display: flex;
+}
+
+.pay-option-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    padding: 14px 16px;
+    background: #1e293b;
+    border: 2px solid #334155;
+    border-radius: 12px;
+    cursor: pointer;
+    transition: all 0.2s ease;
+}
+
+.pay-option-item:hover {
+    border-color: #38bdf8;
+    background: rgba(14, 165, 233, 0.08);
+}
+
+.pay-option-item.active {
+    border-color: #0ea5e9;
+    background: rgba(14, 165, 233, 0.14);
+    box-shadow: 0 0 0 3px rgba(14, 165, 233, 0.18);
+}
+
+.pay-opt-left {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    min-width: 0;
+    flex: 1;
+}
+
+.pay-opt-logo {
+    width: 52px;
+    height: 36px;
+    background: #ffffff;
+    border-radius: 8px;
+    padding: 5px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    overflow: hidden;
+}
+
+.pay-opt-logo img,
+.pay-opt-logo svg {
+    max-width: 100%;
+    max-height: 100%;
+    object-fit: contain;
+}
+
+.pay-opt-info {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    min-width: 0;
+}
+
+.pay-opt-name {
+    font-size: 15px;
+    font-weight: 800;
+    color: white;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.pay-opt-sub {
+    font-size: 12px;
+    color: #94a3b8;
+    line-height: 1.3;
+}
+
+.pay-opt-price {
+    font-size: 15px;
+    font-weight: 900;
+    color: #38bdf8;
+    white-space: nowrap;
+    flex-shrink: 0;
+}
+
+@media (max-width: 500px) {
+    .pay-option-item { padding: 12px; gap: 10px; }
+    .pay-opt-logo { width: 44px; height: 32px; padding: 4px; }
+    .pay-opt-name { font-size: 14px; }
+    .pay-opt-sub { font-size: 11px; }
+    .pay-opt-price { font-size: 13px; }
+}

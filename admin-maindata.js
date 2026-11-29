@@ -28,6 +28,8 @@ window.db = db; window.ref = ref; window.set = set; window.update = update; wind
 // Global State
 let allProducts = {};
 let allOrders = {};
+let allPayCategories = {};
+let allPayOptions = {};
 let allCashFlow = {};
 let allVisitors = {};
 let currentUserEmail = "";
@@ -81,6 +83,8 @@ function initAllData() {
     window.renderTagInputs(DEFAULT_PRODUCT_TAGS);
     onValue(ref(db, "products"), (snap) => { allProducts = snap.exists() ? snap.val() : {}; renderProdukTable(); });
     onValue(ref(db, "discountCodes"), (snap) => { let vouchers = snap.exists() ? snap.val() : {}; renderVoucherTable(vouchers); });
+    onValue(ref(db, "payment_categories"), (snap) => { allPayCategories = snap.exists() ? snap.val() : {}; renderPayCategories(); renderPayOptions(); });
+    onValue(ref(db, "payment_options"), (snap) => { allPayOptions = snap.exists() ? snap.val() : {}; renderPayOptions(); });
     
     // Tarik Pesanan (Triggers CRM & Finance)
     onValue(ref(db, "orders"), (snap) => { 
@@ -719,3 +723,251 @@ window.saveWebSettingsFull = async function() {
         alert("✅ Semua Pengaturan Web Berhasil Disimpan!");
     } catch(e) { alert("Gagal nyimpen pengaturan: " + e.message); }
 }
+
+
+/* ==========================================
+   9. MANAJEMEN PEMBAYARAN (KATEGORI & OPSI + AUTO CONVERT GITHUB SVG)
+========================================== */
+function convertGithubUrl(raw) {
+    if (!raw) return "";
+    let trimmed = raw.trim();
+    if (trimmed.startsWith("<svg")) return trimmed;
+    let match = trimmed.match(/^https?:\/\/github\.com\/([^\/]+)\/([^\/]+)\/blob\/([^\/]+)\/(.+)$/i);
+    if (match) {
+        return `https://cdn.jsdelivr.net/gh/${match[1]}/${match[2]}@${match[3]}/${match[4]}`;
+    }
+    return trimmed;
+}
+
+function renderLogoHtml(rawLogo) {
+    let clean = convertGithubUrl(rawLogo);
+    if (!clean) return `<span style="color:#64748b;font-size:11px;">-</span>`;
+    if (clean.startsWith("<svg")) {
+        return `<div style="width:36px;height:26px;display:flex;align-items:center;justify-content:center;">${clean}</div>`;
+    }
+    return `<img src="${clean}" style="max-width:44px;max-height:28px;object-fit:contain;border-radius:4px;" alt="logo">`;
+}
+
+function formatAdminFeeText(feeFlat, feePercent, customSub) {
+    let flat = parseFloat(feeFlat) || 0;
+    let pct = parseFloat(feePercent) || 0;
+    let parts = [];
+    if (flat > 0) parts.push(`Rp ${Math.floor(flat).toLocaleString('id-ID')}`);
+    if (pct > 0) parts.push(`${pct}%`);
+    let feeText = parts.length > 0 ? `Termasuk fee ${parts.join(" + ")}` : "Bebas biaya layanan";
+    return customSub && customSub.trim() ? `${customSub.trim()} • ${feeText}` : feeText;
+}
+
+window.previewPayOptLogo = function() {
+    let el = document.getElementById("payOptLogo");
+    let preview = document.getElementById("payOptLogoPreview");
+    if (!el || !preview) return;
+    let converted = convertGithubUrl(el.value);
+    if (converted !== el.value.trim() && !converted.startsWith("<svg")) {
+        el.value = converted;
+    }
+    preview.innerHTML = renderLogoHtml(converted);
+};
+
+function renderPayCategories() {
+    let tbody = document.getElementById("tableBodyPayCat");
+    let select = document.getElementById("payOptCat");
+    if (!tbody || !select) return;
+
+    let sorted = Object.entries(allPayCategories).sort((a, b) => (a[1].order || 99) - (b[1].order || 99));
+    let html = "";
+    let currentSelected = select.value;
+    let optHtml = `<option value="">-- Pilih Kategori --</option>`;
+
+    sorted.forEach(([id, c]) => {
+        let safeName = (c.name || "").replace(/'/g, "\\'");
+        html += `<tr>
+            <td>${c.order || 1}</td>
+            <td><b>${c.name}</b></td>
+            <td>
+                <button class="action-btn edit-btn" onclick="window.editPayCategory('${id}')">Edit</button>
+                <button class="action-btn delete-btn" onclick="window.deletePayCategory('${id}', '${safeName}')">Hapus</button>
+            </td>
+        </tr>`;
+        optHtml += `<option value="${id}">${c.name}</option>`;
+    });
+
+    tbody.innerHTML = html || `<tr><td colspan="3" style="text-align:center;">Belum ada kategori. Klik "Isi Data Default" untuk mulai cepat.</td></tr>`;
+    select.innerHTML = optHtml;
+    if (currentSelected) select.value = currentSelected;
+}
+
+window.savePayCategory = async function() {
+    let id = document.getElementById("payCatId").value;
+    let name = document.getElementById("payCatName").value.trim();
+    let order = parseInt(document.getElementById("payCatOrder").value, 10) || 1;
+    if (!name) return alert("Isi nama kategori pembayaran!");
+
+    try {
+        if (id) {
+            await update(ref(db, "payment_categories/" + id), { name, order });
+            logAdminAction(`Edit Kategori Pembayaran: ${name}`);
+        } else {
+            id = "pcat_" + Date.now();
+            await set(ref(db, "payment_categories/" + id), { name, order });
+            logAdminAction(`Tambah Kategori Pembayaran: ${name}`);
+        }
+        window.resetPayCatForm();
+        alert("✅ Kategori Pembayaran Tersimpan!");
+    } catch (e) { alert("Error: " + e.message); }
+};
+
+window.editPayCategory = function(id) {
+    let c = allPayCategories[id];
+    if (!c) return;
+    document.getElementById("payCatId").value = id;
+    document.getElementById("payCatName").value = c.name || "";
+    document.getElementById("payCatOrder").value = c.order || 1;
+    document.getElementById("cancelEditPayCat").style.display = "block";
+};
+
+window.resetPayCatForm = function() {
+    document.getElementById("payCatId").value = "";
+    document.getElementById("payCatName").value = "";
+    document.getElementById("payCatOrder").value = "";
+    document.getElementById("cancelEditPayCat").style.display = "none";
+};
+
+window.deletePayCategory = async function(id, name) {
+    if (!confirm(`Yakin hapus kategori "${name}"?`)) return;
+    await remove(ref(db, "payment_categories/" + id));
+    logAdminAction(`Hapus Kategori Pembayaran: ${name}`);
+};
+
+function renderPayOptions() {
+    let tbody = document.getElementById("tableBodyPayOpt");
+    if (!tbody) return;
+
+    let sorted = Object.entries(allPayOptions).sort((a, b) => (a[1].order || 99) - (b[1].order || 99));
+    let html = "";
+
+    sorted.forEach(([id, o]) => {
+        let catName = allPayCategories[o.categoryId]?.name || "(Tanpa Kategori)";
+        let safeName = (o.name || "").replace(/'/g, "\\'");
+        let feeFlat = parseFloat(o.feeFlat) || 0;
+        let feePct = parseFloat(o.feePercent) || 0;
+        let subPreview = formatAdminFeeText(feeFlat, feePct, o.subtext);
+
+        html += `<tr>
+            <td>${renderLogoHtml(o.logo)}</td>
+            <td><b>${o.name}</b><br><small style="color:#0ea5e9;">${catName}</small></td>
+            <td>Rp ${Math.floor(feeFlat).toLocaleString('id-ID')} + ${feePct}%</td>
+            <td style="font-size:12px;color:#cbd5e1;">${subPreview}</td>
+            <td>
+                <button class="action-btn edit-btn" onclick="window.editPayOption('${id}')">Edit</button>
+                <button class="action-btn delete-btn" onclick="window.deletePayOption('${id}', '${safeName}')">Hapus</button>
+            </td>
+        </tr>`;
+    });
+
+    tbody.innerHTML = html || `<tr><td colspan="5" style="text-align:center;">Belum ada opsi pembayaran.</td></tr>`;
+}
+
+window.savePayOption = async function() {
+    let id = document.getElementById("payOptId").value;
+    let categoryId = document.getElementById("payOptCat").value;
+    let name = document.getElementById("payOptName").value.trim();
+    let rawLogo = document.getElementById("payOptLogo").value.trim();
+    let logo = convertGithubUrl(rawLogo);
+
+    let feeFlatVal = document.getElementById("payOptFeeFlat").value;
+    let feePctVal = document.getElementById("payOptFeePercent").value;
+    let feeFlat = feeFlatVal !== "" ? parseFloat(feeFlatVal) : 0;
+    let feePercent = feePctVal !== "" ? parseFloat(feePctVal) : 0;
+    let order = parseInt(document.getElementById("payOptOrder").value, 10) || 1;
+    let subtext = document.getElementById("payOptSubtext").value.trim();
+
+    let instructionType = document.getElementById("payOptInstrType").value || "transfer";
+    let instructionDetail = document.getElementById("payOptInstrDetail").value.trim();
+    let accountName = document.getElementById("payOptAccountName").value.trim();
+
+    if (!categoryId) return alert("Pilih kategori pembayaran dulu!");
+    if (!name) return alert("Isi nama opsi pembayaran!");
+
+    let payload = {
+        categoryId, name, logo, feeFlat, feePercent, order, subtext,
+        instructionType, instructionDetail, accountName
+    };
+
+    try {
+        if (id) {
+            await update(ref(db, "payment_options/" + id), payload);
+            logAdminAction(`Edit Opsi Pembayaran: ${name} (Fee Rp${feeFlat} + ${feePercent}%)`);
+        } else {
+            id = "popt_" + Date.now();
+            await set(ref(db, "payment_options/" + id), payload);
+            logAdminAction(`Tambah Opsi Pembayaran: ${name}`);
+        }
+        window.resetPayOptForm();
+        alert("✅ Opsi Pembayaran Tersimpan!");
+    } catch (e) { alert("Error: " + e.message); }
+};
+
+window.editPayOption = function(id) {
+    let o = allPayOptions[id];
+    if (!o) return;
+    document.getElementById("payOptId").value = id;
+    document.getElementById("payOptCat").value = o.categoryId || "";
+    document.getElementById("payOptName").value = o.name || "";
+    document.getElementById("payOptLogo").value = o.logo || "";
+    document.getElementById("payOptFeeFlat").value = o.feeFlat ?? 0;
+    document.getElementById("payOptFeePercent").value = o.feePercent ?? 0;
+    document.getElementById("payOptOrder").value = o.order || 1;
+    document.getElementById("payOptSubtext").value = o.subtext || "";
+    document.getElementById("payOptInstrType").value = o.instructionType || "transfer";
+    document.getElementById("payOptInstrDetail").value = o.instructionDetail || "";
+    document.getElementById("payOptAccountName").value = o.accountName || "";
+
+    window.previewPayOptLogo();
+    document.getElementById("formTitlePayOpt").innerText = "📝 Mengedit Opsi: " + o.name;
+    document.getElementById("cancelEditPayOpt").style.display = "block";
+    window.scrollTo(0, 350);
+};
+
+window.resetPayOptForm = function() {
+    document.getElementById("payOptId").value = "";
+    ["payOptName", "payOptLogo", "payOptFeeFlat", "payOptFeePercent", "payOptOrder", "payOptSubtext", "payOptInstrDetail", "payOptAccountName"]
+        .forEach(elId => { let el = document.getElementById(elId); if (el) el.value = ""; });
+    document.getElementById("payOptLogoPreview").innerHTML = "";
+    document.getElementById("formTitlePayOpt").innerText = "💳 2. Tambah / Edit Opsi Pembayaran";
+    document.getElementById("cancelEditPayOpt").style.display = "none";
+};
+
+window.deletePayOption = async function(id, name) {
+    if (!confirm(`Yakin hapus opsi pembayaran "${name}"?`)) return;
+    await remove(ref(db, "payment_options/" + id));
+    logAdminAction(`Hapus Opsi Pembayaran: ${name}`);
+};
+
+window.seedDefaultPayments = async function() {
+    if (!confirm("Isi kategori & opsi default (QRIS, Dana, Gopay, ShopeePay)? Data lama tidak akan dihapus.")) return;
+    await set(ref(db, "payment_categories/pcat_qris"), { name: "QRIS", order: 1 });
+    await set(ref(db, "payment_categories/pcat_ewallet"), { name: "E-wallet", order: 2 });
+
+    await set(ref(db, "payment_options/popt_qris"), {
+        categoryId: "pcat_qris", name: "QRIS", logo: "https://upload.wikimedia.org/wikipedia/commons/a/a2/Logo_QRIS.svg",
+        feeFlat: 0, feePercent: 0.5, order: 1, subtext: "",
+        instructionType: "qris", instructionDetail: "https://i.imgur.com/j4n2X1Q.jpeg", accountName: "REVINE VAULT"
+    });
+    await set(ref(db, "payment_options/popt_dana"), {
+        categoryId: "pcat_ewallet", name: "Dana", logo: "https://cdn.jsdelivr.net/gh/hafidznoor/idn-finlogos@main/icons/dana.svg",
+        feeFlat: 0, feePercent: 0.5, order: 1, subtext: "",
+        instructionType: "transfer", instructionDetail: "0896-3642-9860", accountName: "ILYAS MAULANA YUSUF"
+    });
+    await set(ref(db, "payment_options/popt_gopay"), {
+        categoryId: "pcat_ewallet", name: "Gopay", logo: "https://upload.wikimedia.org/wikipedia/commons/8/86/Gopay_logo.svg",
+        feeFlat: 0, feePercent: 0.5, order: 2, subtext: "",
+        instructionType: "transfer", instructionDetail: "0896-3642-9860", accountName: "ILYAS MAULANA YUSUF"
+    });
+    await set(ref(db, "payment_options/popt_shopeepay"), {
+        categoryId: "pcat_ewallet", name: "ShopeePay", logo: "https://i.imgur.com/vYVoXPW.jpeg",
+        feeFlat: 0, feePercent: 0.5, order: 3, subtext: "",
+        instructionType: "transfer", instructionDetail: "0896-3642-9860", accountName: "ILYAS MAULANA YUSUF"
+    });
+    alert("✅ Data pembayaran default berhasil diisi!");
+};

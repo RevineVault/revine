@@ -13,6 +13,11 @@ let currentOrderId = "";
 // Bikin kode unik global (0 - 100) biar nggak berubah pas ganti metode pembayaran
 window.kodeUnik = Math.floor(Math.random() * 101);
 window.adminWA = "6283898777946"; // Nomor default jika Firebase belum selesai memuat
+window.paymentCategories = {};
+window.paymentOptions = {};
+window.selectedPaymentOption = null;
+window.currentProductData = null;
+window.lastBaseRoundedPrice = 0;
 
 // ================= FITUR KERANJANG =================
 window.isCartMode = false;
@@ -448,13 +453,15 @@ function showPrice(data) {
         if(serviceFeeRow) serviceFeeRow.style.display = "none";
     }
 
-    // --- TAMBAHAN LOGIKA BIAYA 0.5 ---
-    // Kode unik langsung disatukan ke hitungan fee 0.5%
-let systemFee = Math.floor(roundedFinal * 0.005) + window.kodeUnik;
-    
+    window.lastBaseRoundedPrice = roundedFinal;
+    let feeCalc = window.calculatePaymentFee(roundedFinal, window.selectedPaymentOption);
+    let systemFee = feeCalc.totalFee + window.kodeUnik;
+
     let systemFeeRow = document.getElementById("sumSystemFeeRow");
     let systemFeeText = document.getElementById("sumSystemFee");
-    
+    let systemFeeLabel = document.getElementById("sumSystemFeeLabel");
+
+    if(systemFeeLabel) systemFeeLabel.innerText = feeCalc.shortLabel;
     if(systemFeeRow && systemFeeText) {
         systemFeeRow.style.display = "flex";
         systemFeeText.innerText = "+ Rp" + systemFee.toLocaleString();
@@ -462,7 +469,8 @@ let systemFee = Math.floor(roundedFinal * 0.005) + window.kodeUnik;
 
     // --- UPDATE TOTAL AKHIR ---
     currentPrice = roundedFinal + systemFee; 
-    if(document.getElementById("sumTotal")) document.getElementById("sumTotal").innerText = "Rp" + currentPrice.toLocaleString();
+    if(document.getElementById("sumTotal")) document.getElementById("sumTotal").innerText = "Rp" + Math.floor(currentPrice).toLocaleString();
+    window.updateAccordionPrices();
 }
 
 window.renderCartUI = async function() {
@@ -606,11 +614,15 @@ window.showCartPrice = function() {
         if(serviceFeeRow) serviceFeeRow.style.display = "none";
     }
 
-    // --- LOGIKA BIAYA SISTEM 0.5% + KODE UNIK ---
-    let systemFee = Math.floor(roundedFinal * 0.005) + window.kodeUnik;
+    window.lastBaseRoundedPrice = roundedFinal;
+    let feeCalc = window.calculatePaymentFee(roundedFinal, window.selectedPaymentOption);
+    let systemFee = feeCalc.totalFee + window.kodeUnik;
+
     let systemFeeRow = document.getElementById("sumSystemFeeRow");
     let systemFeeText = document.getElementById("sumSystemFee");
-    
+    let systemFeeLabel = document.getElementById("sumSystemFeeLabel");
+
+    if(systemFeeLabel) systemFeeLabel.innerText = feeCalc.shortLabel;
     if(systemFeeRow && systemFeeText) {
         systemFeeRow.style.display = "flex";
         systemFeeText.innerText = "+ Rp" + systemFee.toLocaleString();
@@ -619,6 +631,7 @@ window.showCartPrice = function() {
     // --- UPDATE TOTAL AKHIR ---
     currentPrice = roundedFinal + systemFee;
     if(document.getElementById("sumTotal")) document.getElementById("sumTotal").innerText = "Rp" + Math.floor(currentPrice).toLocaleString();
+    window.updateAccordionPrices();
 };
 
 window.applyDiscount = async function() {
@@ -780,6 +793,7 @@ window.proceedToWA = async function() {
             cartItems: window.isCartMode ? pendingOrderData.cartItems : null,
             isCart: window.isCartMode,
             payment: pendingOrderData.payment,
+            paymentOptionId: document.getElementById("payOptionId") ? document.getElementById("payOptionId").value : "",
             wa: pendingOrderData.wa,
             nama: pendingOrderData.nama,
             email: pendingOrderData.email,
@@ -848,9 +862,22 @@ window.proceedToWA = async function() {
     }
 }
 
-window.setPaymentInstruction = function(method) {
+window.setPaymentInstruction = function(method, optData = null) {
     let qrisSec = document.getElementById("qrisSection");
     if(!qrisSec) return;
+
+    let opt = optData || window.selectedPaymentOption;
+    if (opt && opt.instructionDetail) {
+        if (opt.instructionType === "qris") {
+            let imgUrl = window.convertGithubMediaUrl(opt.instructionDetail);
+            qrisSec.innerHTML = `<p style="color: white; margin-bottom: 10px;">Scan ${opt.name || method} ini untuk membayar:</p><img src="${imgUrl}" style="width: 200px; border-radius: 10px; margin-bottom: 10px; background:white; padding:10px;"><br><p style="font-size: 12px; color: #cbd5e1;">Pastikan nominal sesuai dengan Total Bayar.</p>`;
+            return;
+        } else {
+            qrisSec.innerHTML = `<p style="color: white; margin-bottom: 10px;">Transfer ke ${opt.name || method}:</p><h2 style="color: #3b82f6;">${opt.instructionDetail}</h2>${opt.accountName ? `<p style="font-size: 12px; color: #cbd5e1; margin-top: 10px;">A/N: ${opt.accountName}</p>` : ""}`;
+            return;
+        }
+    }
+
     if (method === "QRIS") {
         qrisSec.innerHTML = `<p style="color: white; margin-bottom: 10px;">Scan QRIS ini untuk membayar:</p><img src="https://i.imgur.com/j4n2X1Q.jpeg" style="width: 200px; border-radius: 10px; margin-bottom: 10px; background:white; padding:10px;"><br> <p style="font-size: 15px; color: #cbd5e1;">(refresh jika qris tidak muncul)</p> <p style="font-size: 12px; color: #cbd5e1;">Pastikan nominal sesuai dengan Total Bayar.</p>`;
     } else if (method === "Dana" || method === "Gopay" || method === "ShopeePay") {
@@ -1183,7 +1210,14 @@ if (orderData) {
             document.getElementById("payCatatan").innerText = orderData.catatan || orderData.note || "-";
             document.getElementById("payTotalDisplay").innerText = "Rp" + Math.floor(orderData.price).toLocaleString();
             
-            setPaymentInstruction(orderData.payment);
+            let optDetail = null;
+            if (orderData.paymentOptionId) {
+                try {
+                    let oRes = await fetch(`https://stockrv-fce01-default-rtdb.asia-southeast1.firebasedatabase.app/payment_options/${orderData.paymentOptionId}.json`);
+                    optDetail = await oRes.json();
+                } catch(e) {}
+            }
+            setPaymentInstruction(orderData.payment, optDetail);
             
             // CEK STATUS DULU BRAY BIAR GA KETIMPA EXPIRED
             let statusStr = String(orderData.status || "");
@@ -1236,6 +1270,9 @@ document.addEventListener("DOMContentLoaded", async () => {
                 }
             }
 
+            // Muat kategori & opsi pembayaran dari Firebase
+            await window.loadPaymentMethods();
+
             if (mode === 'cart') {
                 sessionStorage.setItem("rv_last_checkout", JSON.stringify({ mode: "cart" }));
                 showLoader();
@@ -1250,6 +1287,7 @@ document.addEventListener("DOMContentLoaded", async () => {
                     const allProducts = await window.getProductsData();
                     let data = allProducts ? allProducts[prodId] : null;
                     if (data) {
+                        window.currentProductData = data;
                         document.getElementById("productName").innerText = data.name;
                         document.getElementById("productLogo").src = data.logo;
                         document.getElementById("productDesc").innerHTML = (data.description || "Tidak ada deskripsi").replace(/\\n/g, "\n").replace(/\n/g, "<br>");
@@ -1266,6 +1304,7 @@ document.addEventListener("DOMContentLoaded", async () => {
             }
         }
     }
+
     // === JIKA USER LAGI DI HALAMAN BERANDA (INDEX) ===
     else {
         if (window.location.hash.startsWith("#produk-")) {
@@ -1886,4 +1925,185 @@ window.renderProductTags = function(tagsData) {
         div.style.border = `1px solid ${color}`;
         container.appendChild(div);
     });
+};
+
+
+/* ==========================================
+   SISTEM PILIH PEMBAYARAN ACCORDION DINAMIS
+========================================== */
+window.convertGithubMediaUrl = function(url) {
+    if (!url) return "";
+    let trimmed = String(url).trim();
+    if (trimmed.startsWith("<svg")) return trimmed;
+    let match = trimmed.match(/^https?:\/\/github\.com\/([^\/]+)\/([^\/]+)\/blob\/([^\/]+)\/(.+)$/i);
+    if (match) {
+        return `https://cdn.jsdelivr.net/gh/${match[1]}/${match[2]}@${match[3]}/${match[4]}`;
+    }
+    return trimmed;
+};
+
+window.renderPaymentLogoHTML = function(rawLogo, altText = "Logo") {
+    let clean = window.convertGithubMediaUrl(rawLogo);
+    if (!clean) return `<span style="color:#0f172a;font-size:11px;font-weight:bold;">PAY</span>`;
+    if (clean.startsWith("<svg")) return clean;
+    return `<img src="${clean}" alt="${altText}">`;
+};
+
+window.calculatePaymentFee = function(baseAmount, opt) {
+    let flat = (opt && opt.feeFlat !== undefined && opt.feeFlat !== "" && !isNaN(parseFloat(opt.feeFlat))) ? parseFloat(opt.feeFlat) : 0;
+    let pct = (opt && opt.feePercent !== undefined && opt.feePercent !== "" && !isNaN(parseFloat(opt.feePercent))) ? parseFloat(opt.feePercent) : 0.5;
+    let pctNominal = Math.floor(baseAmount * (pct / 100));
+    let totalFee = Math.floor(flat) + pctNominal;
+
+    let parts = [];
+    if (flat > 0) parts.push(`Rp ${Math.floor(flat).toLocaleString('id-ID')}`);
+    if (pct > 0) parts.push(`${pct}%`);
+    let shortLabel = parts.length > 0 ? `(${parts.join(" + ")})` : "(Gratis)";
+    return { flat, pct, totalFee, shortLabel };
+};
+
+window.formatFeeSubtext = function(opt) {
+    let flat = (opt && opt.feeFlat !== undefined && opt.feeFlat !== "" && !isNaN(parseFloat(opt.feeFlat))) ? parseFloat(opt.feeFlat) : 0;
+    let pct = (opt && opt.feePercent !== undefined && opt.feePercent !== "" && !isNaN(parseFloat(opt.feePercent))) ? parseFloat(opt.feePercent) : 0.5;
+    let parts = [];
+    if (flat > 0) parts.push(`Rp ${Math.floor(flat).toLocaleString('id-ID')}`);
+    if (pct > 0) parts.push(`${pct}%`);
+    let feeStr = parts.length > 0 ? `Termasuk fee ${parts.join(" + ")}` : "Bebas biaya layanan";
+    if (opt && opt.subtext && opt.subtext.trim() !== "") {
+        return `${opt.subtext.trim()} • ${feeStr}`;
+    }
+    return feeStr;
+};
+
+window.loadPaymentMethods = async function() {
+    let container = document.getElementById("paymentAccordionContainer");
+    if (!container) return;
+
+    const fallbackCats = {
+        pcat_qris: { name: "QRIS", order: 1 },
+        pcat_ewallet: { name: "E-wallet", order: 2 }
+    };
+    const fallbackOpts = {
+        popt_qris: { categoryId: "pcat_qris", name: "QRIS", logo: "https://upload.wikimedia.org/wikipedia/commons/a/a2/Logo_QRIS.svg", feeFlat: 0, feePercent: 0.5, order: 1, subtext: "", instructionType: "qris", instructionDetail: "https://i.imgur.com/j4n2X1Q.jpeg" },
+        popt_dana: { categoryId: "pcat_ewallet", name: "Dana", logo: "https://cdn.jsdelivr.net/gh/hafidznoor/idn-finlogos@main/icons/dana.svg", feeFlat: 0, feePercent: 0.5, order: 1, subtext: "", instructionType: "transfer", instructionDetail: "0896-3642-9860", accountName: "ILYAS MAULANA YUSUF" },
+        popt_gopay: { categoryId: "pcat_ewallet", name: "Gopay", logo: "https://upload.wikimedia.org/wikipedia/commons/8/86/Gopay_logo.svg", feeFlat: 0, feePercent: 0.5, order: 2, subtext: "", instructionType: "transfer", instructionDetail: "0896-3642-9860", accountName: "ILYAS MAULANA YUSUF" },
+        popt_shopeepay: { categoryId: "pcat_ewallet", name: "ShopeePay", logo: "https://i.imgur.com/vYVoXPW.jpeg", feeFlat: 0, feePercent: 0.5, order: 3, subtext: "", instructionType: "transfer", instructionDetail: "0896-3642-9860", accountName: "ILYAS MAULANA YUSUF" }
+    };
+
+    try {
+        const [catRes, optRes] = await Promise.all([
+            fetch("https://stockrv-fce01-default-rtdb.asia-southeast1.firebasedatabase.app/payment_categories.json"),
+            fetch("https://stockrv-fce01-default-rtdb.asia-southeast1.firebasedatabase.app/payment_options.json")
+        ]);
+        const cats = await catRes.json();
+        const opts = await optRes.json();
+
+        window.paymentCategories = (cats && Object.keys(cats).length > 0) ? cats : fallbackCats;
+        window.paymentOptions = (opts && Object.keys(opts).length > 0) ? opts : fallbackOpts;
+    } catch (e) {
+        console.error("Gagal muat metode pembayaran, pakai default:", e);
+        window.paymentCategories = fallbackCats;
+        window.paymentOptions = fallbackOpts;
+    }
+
+    window.renderPaymentAccordion();
+};
+
+window.renderPaymentAccordion = function() {
+    let container = document.getElementById("paymentAccordionContainer");
+    if (!container) return;
+
+    let sortedCats = Object.entries(window.paymentCategories).sort((a, b) => (a[1].order || 99) - (b[1].order || 99));
+    let sortedOpts = Object.entries(window.paymentOptions).sort((a, b) => (a[1].order || 99) - (b[1].order || 99));
+
+    let html = "";
+    let firstOptId = null;
+
+    sortedCats.forEach(([catId, cat], idx) => {
+        let optsInCat = sortedOpts.filter(([, o]) => o.categoryId === catId);
+        if (optsInCat.length === 0) return;
+
+        let isOpen = idx === 0 ? "open" : "";
+        let optionsHtml = "";
+
+        optsInCat.forEach(([optId, o]) => {
+            if (!firstOptId) firstOptId = optId;
+            let isActive = (!window.selectedPaymentOption && optId === firstOptId) || (window.selectedPaymentOption && window.selectedPaymentOption.id === optId);
+            let subtext = window.formatFeeSubtext(o);
+
+            optionsHtml += `
+                <div class="pay-option-item ${isActive ? 'active' : ''}" data-opt-id="${optId}" onclick="window.selectPaymentOption('${optId}')">
+                    <div class="pay-opt-left">
+                        <div class="pay-opt-logo">${window.renderPaymentLogoHTML(o.logo, o.name)}</div>
+                        <div class="pay-opt-info">
+                            <span class="pay-opt-name">${o.name}</span>
+                            <span class="pay-opt-sub">${subtext}</span>
+                        </div>
+                    </div>
+                    <div class="pay-opt-price" id="payOptPrice_${optId}">Rp 0</div>
+                </div>
+            `;
+        });
+
+        html += `
+            <div class="pay-acc-group ${isOpen}" id="payAcc_${catId}">
+                <div class="pay-acc-header" onclick="window.togglePaymentAccordion('${catId}')">
+                    <span>${cat.name}</span>
+                    <span class="pay-acc-chevron">
+                        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg>
+                    </span>
+                </div>
+                <div class="pay-acc-body">${optionsHtml}</div>
+            </div>
+        `;
+    });
+
+    container.innerHTML = html || `<div style="text-align:center;color:#94a3b8;">Belum ada metode pembayaran aktif.</div>`;
+
+    if (firstOptId && !window.selectedPaymentOption) {
+        let firstOpt = window.paymentOptions[firstOptId];
+        window.selectedPaymentOption = { id: firstOptId, ...firstOpt };
+        if (document.getElementById("payMethod")) document.getElementById("payMethod").value = firstOpt.name;
+        if (document.getElementById("payOptionId")) document.getElementById("payOptionId").value = firstOptId;
+    }
+
+    window.updateAccordionPrices();
+};
+
+window.togglePaymentAccordion = function(catId) {
+    let target = document.getElementById("payAcc_" + catId);
+    if (!target) return;
+    let willOpen = !target.classList.contains("open");
+    document.querySelectorAll(".pay-acc-group").forEach(g => g.classList.remove("open"));
+    if (willOpen) target.classList.add("open");
+};
+
+window.selectPaymentOption = function(optId) {
+    let opt = window.paymentOptions[optId];
+    if (!opt) return;
+
+    window.selectedPaymentOption = { id: optId, ...opt };
+    if (document.getElementById("payMethod")) document.getElementById("payMethod").value = opt.name;
+    if (document.getElementById("payOptionId")) document.getElementById("payOptionId").value = optId;
+
+    document.querySelectorAll(".pay-option-item").forEach(el => {
+        el.classList.toggle("active", el.getAttribute("data-opt-id") === optId);
+    });
+
+    if (window.isCartMode) {
+        window.showCartPrice();
+    } else if (window.currentProductData) {
+        showPrice(window.currentProductData);
+    }
+};
+
+window.updateAccordionPrices = function() {
+    let base = window.lastBaseRoundedPrice || 0;
+    for (let optId in window.paymentOptions) {
+        let el = document.getElementById("payOptPrice_" + optId);
+        if (!el) continue;
+        let feeCalc = window.calculatePaymentFee(base, window.paymentOptions[optId]);
+        let optTotal = base > 0 ? Math.floor(base + feeCalc.totalFee + window.kodeUnik) : 0;
+        el.innerText = "Rp " + optTotal.toLocaleString("id-ID");
+    }
 };

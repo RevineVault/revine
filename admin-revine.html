@@ -92,6 +92,7 @@
         <div style="margin-bottom: 25px; display: flex; flex-wrap: wrap;">
             <button class="menu-btn active" onclick="switchTab('produk')">📦 PRODUK</button>
             <button class="menu-btn" onclick="switchTab('diskon')">🎟️ VOUCHER</button>
+            <button class="menu-btn" onclick="switchTab('pembayaran')">💳 PEMBAYARAN</button>
             <button class="menu-btn" onclick="switchTab('penjualan')">💰 KEUANGAN & PENJUALAN</button>
             <button class="menu-btn" onclick="switchTab('statistik')">📊 STATISTIK WEB</button>
             <button class="menu-btn" onclick="switchTab('customer')">👥 CUSTOMER LOG</button>
@@ -211,6 +212,85 @@
                 <table>
                     <thead><tr><th>Kode</th><th>Persen</th><th>Kuota</th><th>Exp</th><th>Aksi</th></tr></thead>
                     <tbody id="tableBodyDisc"></tbody>
+                </table>
+            </div>
+        </div>
+
+        <!-- ================= TAB: PEMBAYARAN (KATEGORI & OPSI) ================= -->
+        <div id="tab-pembayaran" style="display: none;">
+            <div class="form-box">
+                <h3>
+                    <span style="color: #0ea5e9;">💳 1. Kelola Kategori Pembayaran</span>
+                    <button class="btn" style="background: #f59e0b; font-size: 12px; padding: 8px 12px;" onclick="window.seedDefaultPayments()">⚡ Isi Data Default</button>
+                </h3>
+                <input type="hidden" id="payCatId">
+                <div class="grid-2">
+                    <div><label>Nama Kategori</label><input type="text" id="payCatName" placeholder="Contoh: QRIS, E-wallet, Virtual Account, Retail"></div>
+                    <div><label>Urutan Tampil (Angka)</label><input type="number" id="payCatOrder" placeholder="1"></div>
+                </div>
+                <button class="btn" style="background: #10b981; width: 100%; margin-top: 10px;" onclick="window.savePayCategory()">💾 SIMPAN KATEGORI</button>
+                <button id="cancelEditPayCat" class="btn" style="background: #475569; width: 100%; margin-top: 8px; display: none;" onclick="window.resetPayCatForm()">❌ BATAL EDIT KATEGORI</button>
+
+                <div class="table-container" style="margin-top: 20px;">
+                    <table>
+                        <thead><tr><th>Urutan</th><th>Nama Kategori</th><th>Aksi</th></tr></thead>
+                        <tbody id="tableBodyPayCat"></tbody>
+                    </table>
+                </div>
+            </div>
+
+            <div class="form-box">
+                <h3 id="formTitlePayOpt" style="color: #10b981;">💳 2. Tambah / Edit Opsi Pembayaran</h3>
+                <input type="hidden" id="payOptId">
+                <div class="grid-2">
+                    <div>
+                        <label>Pilih Kategori</label>
+                        <select id="payOptCat"></select>
+                    </div>
+                    <div>
+                        <label>Nama Opsi Pembayaran</label>
+                        <input type="text" id="payOptName" placeholder="Contoh: QRIS, Dana, Gopay, BCA VA">
+                    </div>
+                </div>
+
+                <label>URL Logo (PNG/JPG/SVG/Link GitHub Auto-Convert) atau Paste Kode &lt;svg&gt;</label>
+                <div style="display: flex; gap: 10px; align-items: center;">
+                    <input type="text" id="payOptLogo" placeholder="https://github.com/.../dana.svg atau <svg>...</svg>" oninput="window.previewPayOptLogo()" style="flex: 1;">
+                    <div id="payOptLogoPreview" style="width: 52px; height: 42px; background: #0f172a; border: 1px solid #334155; border-radius: 8px; display: flex; align-items: center; justify-content: center; overflow: hidden; padding: 4px; flex-shrink: 0;"></div>
+                </div>
+
+                <div class="grid-3">
+                    <div><label>Fee Nominal / Flat (Rp)</label><input type="number" id="payOptFeeFlat" placeholder="Contoh: 750 (isi 0 jika tidak ada)"></div>
+                    <div><label>Fee Persen (%)</label><input type="number" step="any" id="payOptFeePercent" placeholder="Contoh: 0.5 atau 0.7"></div>
+                    <div><label>Urutan Tampil</label><input type="number" id="payOptOrder" placeholder="1"></div>
+                </div>
+
+                <label>Catatan Subtext Tambahan (Opsional — Fee otomatis muncul di subtext)</label>
+                <input type="text" id="payOptSubtext" placeholder="Kosongkan untuk auto: Termasuk fee Rp 750 + 0.7%">
+
+                <div class="disc-prod-box">
+                    <h4 style="font-size: 14px; margin-bottom: 10px;">📄 Instruksi Pembayaran di Invoice (Opsional)</h4>
+                    <div class="grid-3">
+                        <div>
+                            <label>Tipe Instruksi</label>
+                            <select id="payOptInstrType">
+                                <option value="transfer">Nomor E-Wallet / Rekening / VA</option>
+                                <option value="qris">Gambar QRIS (URL)</option>
+                            </select>
+                        </div>
+                        <div><label>Nomor Tujuan / Link Gambar QRIS</label><input type="text" id="payOptInstrDetail" placeholder="0896-xxxx atau https://i.imgur.com/..."></div>
+                        <div><label>Atas Nama (A/N)</label><input type="text" id="payOptAccountName" placeholder="Contoh: ILYAS MAULANA YUSUF"></div>
+                    </div>
+                </div>
+
+                <button class="btn" style="background: #10b981; width: 100%; margin-top: 10px;" onclick="window.savePayOption()">💾 SIMPAN OPSI PEMBAYARAN</button>
+                <button id="cancelEditPayOpt" class="btn" style="background: #475569; width: 100%; margin-top: 8px; display: none;" onclick="window.resetPayOptForm()">❌ BATAL EDIT OPSI</button>
+            </div>
+
+            <div class="table-container">
+                <table>
+                    <thead><tr><th>Logo</th><th>Opsi & Kategori</th><th>Fee</th><th>Subtext</th><th>Aksi</th></tr></thead>
+                    <tbody id="tableBodyPayOpt"></tbody>
                 </table>
             </div>
         </div>
@@ -430,7 +510,7 @@
             document.querySelectorAll('.menu-btn').forEach(b => b.classList.remove('active'));
             event.target.classList.add('active');
             
-            let tabs = ['tab-produk', 'tab-diskon', 'tab-statistik', 'tab-penjualan', 'tab-customer', 'tab-adminlog', 'tab-setting'];
+            let tabs = ['tab-produk', 'tab-diskon', 'tab-pembayaran', 'tab-statistik', 'tab-penjualan', 'tab-customer', 'tab-adminlog', 'tab-setting'];
             tabs.forEach(t => document.getElementById(t).style.display = 'none');
             
             document.getElementById('tab-' + tab).style.display = 'block';
