@@ -214,11 +214,7 @@
                     <img id="productLogo" alt="Logo Produk">
                     <h2 id="productName" style="font-size: 24px; color: white; margin-bottom: 15px; font-weight: 800;">Nama Produk</h2>
                     
-                    <div class="tags" style="margin-bottom: 20px;">
-                        <div style="background: rgba(16, 185, 129, 0.2); color: #e5f50e; border: 1px solid #e5f50e;">Proses Cepat</div>
-                        <div style="background: rgba(59, 130, 246, 0.2); color: #3b82f6; border: 1px solid #3b82f6;">Full support</div>
-                        <div style="background: rgba(59, 130, 246, 0.2); color: #3ff112; border: 1px solid #3ff112;">Cs 24/7</div>
-                    </div>
+                    <div id="productTags" class="tags" style="margin-bottom: 20px;"></div>
                     
                     <h3 style="font-size: 14px; color: #94a3b8; margin-bottom: 10px; text-transform: uppercase;">Deskripsi</h3>
                     <p id="productDesc" style="font-size: 14px; line-height: 1.6; color: #cbd5e1; background: #0f172a; padding: 15px; border-radius: 12px; border: 1px solid #334155;">Memuat deskripsi...</p>
@@ -284,7 +280,8 @@
                         
                         <div class="input-group">
                             <label class="modern-label">Alamat Email</label>
-                            <input type="email" id="emailInput" class="modern-input" placeholder="contoh@gmail.com">
+                            <input type="email" id="emailInput" class="modern-input" placeholder="contoh@gmail.com" inputmode="email" autocomplete="email" oninput="validateEmailLive(this)">
+                            <small id="emailError" style="display: none; color: #ef4444; font-size: 11px; margin-top: 6px; font-weight: bold;">Format email salah!</small>
                         </div>
 
                         <div class="input-group">

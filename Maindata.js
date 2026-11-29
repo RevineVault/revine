@@ -654,6 +654,34 @@ window.applyDiscount = async function() {
 /* ==========================================
    CHECKOUT, INVOICE & TELEGRAM (SUPPORT KERANJANG)
 ========================================== */
+
+window.isValidEmailFormat = function(email) {
+    return /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9-]+(\.[a-zA-Z0-9-]+)*\.[a-zA-Z]{2,10}$/.test(email);
+}
+
+window.validateEmailLive = function(el) {
+    // Otomatis hapus spasi kalau user ngetik atau paste spasi
+    if (/\s/.test(el.value)) {
+        el.value = el.value.replace(/\s+/g, "");
+    }
+    let val = el.value.trim();
+    let errText = document.getElementById("emailError");
+
+    if (!val) {
+        el.style.borderColor = "#475569";
+        if (errText) errText.style.display = "none";
+        return;
+    }
+
+    if (window.isValidEmailFormat(val)) {
+        el.style.borderColor = "#10b981"; // Hijau kalau valid
+        if (errText) errText.style.display = "none";
+    } else {
+        el.style.borderColor = "#ef4444"; // Merah kalau format salah
+        if (errText) errText.style.display = "block";
+    }
+}
+
 window.checkout = async function() {
     try {
         let countryCode = document.getElementById("selectedCountryCode").innerText;
@@ -663,10 +691,16 @@ window.checkout = async function() {
 
         let catatan = document.getElementById("catatanInput").value.trim(); 
         let nama = document.getElementById("namaInput").value.trim();
-        let email = document.getElementById("emailInput").value.trim();
+        let emailEl = document.getElementById("emailInput");
+        let email = emailEl.value.trim().toLowerCase();
 
         if(!wa) return showToast("Isi nomor WA terlebih dahulu!", "red");
         if(!email) return showToast("Isi Email terlebih dahulu!", "red");
+        if(!window.isValidEmailFormat(email)) {
+            emailEl.focus();
+            window.validateEmailLive(emailEl);
+            return showToast("Format email tidak valid!", "red");
+        }
         if(!nama) return showToast("Isi Nama Lengkap terlebih dahulu!", "red");
 
         const products = await window.getProductsData();
@@ -1152,7 +1186,8 @@ if (orderData) {
             setPaymentInstruction(orderData.payment);
             
             // CEK STATUS DULU BRAY BIAR GA KETIMPA EXPIRED
-if (orderData.status !== "Selesai" && !orderData.status.includes("Batal") && !orderData.status.includes("Expired")) {
+            let statusStr = String(orderData.status || "");
+            if (statusStr !== "Selesai" && !statusStr.includes("Batal") && !statusStr.includes("Expired")) {
     // Tarik sisa waktu expired dari database, kalau kosong (order lama), kasih waktu 10 menit
     let waktuExp = orderData.expiredAt || (Date.now() + (10 * 60 * 1000));
     startPaymentTimer(waktuExp);
@@ -1188,17 +1223,26 @@ document.addEventListener("DOMContentLoaded", async () => {
             let orderId = window.location.hash.replace("#payment-", "");
             await window.restorePaymentPage(orderId);
         } else {
-            // 👇 INI BARIS YANG HILANG (WAJIB DITAMBAHIN) 👇
             const urlParams = new URLSearchParams(window.location.search);
-            
-            const mode = urlParams.get('mode');
-            const prodId = urlParams.get('id');
-            
+            let mode = urlParams.get('mode');
+            let prodId = urlParams.get('id');
+
+            // Cadangan: kalau parameter URL terpotong saat refresh, ambil dari sessionStorage
+            if (!mode && !prodId) {
+                let saved = JSON.parse(sessionStorage.getItem("rv_last_checkout") || "null");
+                if (saved) {
+                    mode = saved.mode || null;
+                    prodId = saved.id || null;
+                }
+            }
+
             if (mode === 'cart') {
+                sessionStorage.setItem("rv_last_checkout", JSON.stringify({ mode: "cart" }));
                 showLoader();
                 await window.renderCartUI();
                 hideLoader();
             } else if (prodId) {
+                sessionStorage.setItem("rv_last_checkout", JSON.stringify({ id: prodId }));
                 selectedProductID = prodId;
                 window.isCartMode = false;
                 showLoader();
@@ -1209,6 +1253,7 @@ document.addEventListener("DOMContentLoaded", async () => {
                         document.getElementById("productName").innerText = data.name;
                         document.getElementById("productLogo").src = data.logo;
                         document.getElementById("productDesc").innerHTML = (data.description || "Tidak ada deskripsi").replace(/\\n/g, "\n").replace(/\n/g, "<br>");
+                        if (typeof window.renderProductTags === "function") window.renderProductTags(data.tags);
                         discountPercent = 0; currentDiscountCode = "";
                         showPrice(data);
                     } else {
@@ -1217,10 +1262,10 @@ document.addEventListener("DOMContentLoaded", async () => {
                 } catch(e) { console.error(e); }
                 hideLoader();
             } else {
-                window.location.href = "index.html"; 
+                window.location.href = "index.html";
             }
         }
-    } 
+    }
     // === JIKA USER LAGI DI HALAMAN BERANDA (INDEX) ===
     else {
         if (window.location.hash.startsWith("#produk-")) {
@@ -1788,12 +1833,12 @@ window.showMaintenanceScreen = function() {
         `;
         document.body.appendChild(screen);
     }
+    let maintWaBtn = document.getElementById("maintenanceWaBtn");
+    if(maintWaBtn) maintWaBtn.href = `https://wa.me/${window.adminWA || "6283898777946"}`;
+
     screen.style.display = "flex";
     document.body.style.overflow = "hidden"; // Kunci scroll layar pembeli
 }
-
-let maintWaBtn = document.getElementById("maintenanceWaBtn");
-    if(maintWaBtn) maintWaBtn.href = `https://wa.me/${window.adminWA || "6283898777946"}`;
 
 window.hideMaintenanceScreen = function() {
     let screen = document.getElementById("maintenanceOverlay");
@@ -1802,3 +1847,43 @@ window.hideMaintenanceScreen = function() {
         document.body.style.overflow = "auto"; // Buka lagi scroll-nya
     }
 }
+
+window.renderProductTags = function(tagsData) {
+    let container = document.getElementById("productTags");
+    if (!container) return;
+
+    const defaultTags = [
+        { text: "Proses Cepat", color: "#e5f50e" },
+        { text: "Full support", color: "#3b82f6" },
+        { text: "Cs 24/7", color: "#3ff112" }
+    ];
+
+    let list = defaultTags;
+    if (tagsData === "NONE") {
+        list = [];
+    } else if (Array.isArray(tagsData)) {
+        list = tagsData;
+    } else if (tagsData && typeof tagsData === "object") {
+        list = Object.values(tagsData);
+    }
+
+    container.innerHTML = "";
+    if (list.length === 0) {
+        container.style.display = "none";
+        return;
+    }
+
+    container.style.display = "flex";
+    list.forEach(item => {
+        let text = typeof item === "string" ? item : (item && item.text ? item.text : "");
+        let color = (item && item.color) ? item.color : "#0ea5e9";
+        if (!text) return;
+
+        let div = document.createElement("div");
+        div.textContent = text;
+        div.style.background = color + "26";
+        div.style.color = color;
+        div.style.border = `1px solid ${color}`;
+        container.appendChild(div);
+    });
+};

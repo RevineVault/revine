@@ -78,6 +78,7 @@ async function logAdminAction(actionText) {
    2. INITIALIZE ALL DATA STREAM 
 ========================================== */
 function initAllData() {
+    window.renderTagInputs(DEFAULT_PRODUCT_TAGS);
     onValue(ref(db, "products"), (snap) => { allProducts = snap.exists() ? snap.val() : {}; renderProdukTable(); });
     onValue(ref(db, "discountCodes"), (snap) => { let vouchers = snap.exists() ? snap.val() : {}; renderVoucherTable(vouchers); });
     
@@ -148,6 +149,85 @@ function renderProdukTable() {
     document.getElementById("tableBodyProd").innerHTML = html || `<tr><td colspan="6" style="text-align:center;">Belum ada produk.</td></tr>`;
 }
 
+const DEFAULT_PRODUCT_TAGS = [
+    { text: "Proses Cepat", color: "#e5f50e" },
+    { text: "Full support", color: "#3b82f6" },
+    { text: "Cs 24/7", color: "#3ff112" }
+];
+
+const TAG_COLOR_OPTIONS = [
+    { label: "Kuning", value: "#e5f50e" },
+    { label: "Biru", value: "#3b82f6" },
+    { label: "Hijau", value: "#3ff112" },
+    { label: "Cyan", value: "#0ea5e9" },
+    { label: "Oranye", value: "#f59e0b" },
+    { label: "Merah", value: "#ef4444" },
+    { label: "Ungu", value: "#a855f7" }
+];
+
+window.addTagRow = function(text = "", color = "#0ea5e9") {
+    let container = document.getElementById("prodTagsContainer");
+    if (!container) return;
+
+    let emptyMsg = container.querySelector(".tag-empty-msg");
+    if (emptyMsg) emptyMsg.remove();
+
+    let row = document.createElement("div");
+    row.className = "tag-editor-row";
+    row.style.cssText = "display: flex; gap: 8px; align-items: center;";
+
+    let input = document.createElement("input");
+    input.type = "text";
+    input.className = "tag-text-input";
+    input.placeholder = "Teks tag (misal: Bergaransi)";
+    input.value = text;
+    input.style.cssText = "flex: 1; min-width: 0; margin: 0; padding: 10px;";
+
+    let select = document.createElement("select");
+    select.className = "tag-color-select";
+    select.style.cssText = "width: 110px; flex-shrink: 0; margin: 0; padding: 10px;";
+    TAG_COLOR_OPTIONS.forEach(opt => {
+        let optionEl = document.createElement("option");
+        optionEl.value = opt.value;
+        optionEl.textContent = opt.label;
+        if (opt.value.toLowerCase() === String(color).toLowerCase()) optionEl.selected = true;
+        select.appendChild(optionEl);
+    });
+
+    let delBtn = document.createElement("button");
+    delBtn.type = "button";
+    delBtn.textContent = "✕";
+    delBtn.title = "Hapus Tag";
+    delBtn.style.cssText = "background: #ef4444; color: white; border: none; border-radius: 8px; width: 38px; height: 38px; flex-shrink: 0; cursor: pointer; font-weight: bold;";
+    delBtn.onclick = function() {
+        row.remove();
+        if (container.querySelectorAll(".tag-editor-row").length === 0) {
+            container.innerHTML = `<p class="tag-empty-msg" style="font-size: 12px; color: #94a3b8; text-align: center; padding: 8px;">Tidak ada tag. Klik <b>+ Tambah Tag</b> jika ingin menambahkan.</p>`;
+        }
+    };
+
+    row.appendChild(input);
+    row.appendChild(select);
+    row.appendChild(delBtn);
+    container.appendChild(row);
+};
+
+window.renderTagInputs = function(tagsList) {
+    let container = document.getElementById("prodTagsContainer");
+    if (!container) return;
+    container.innerHTML = "";
+
+    if (!tagsList || tagsList.length === 0) {
+        container.innerHTML = `<p class="tag-empty-msg" style="font-size: 12px; color: #94a3b8; text-align: center; padding: 8px;">Tidak ada tag. Klik <b>+ Tambah Tag</b> jika ingin menambahkan.</p>`;
+        return;
+    }
+
+    tagsList.forEach(t => {
+        if (typeof t === "string") window.addTagRow(t, "#0ea5e9");
+        else if (t && t.text) window.addTagRow(t.text, t.color || "#0ea5e9");
+    });
+};
+
 window.saveProduct = async function() {
     let id = document.getElementById("prodId").value;
     let name = document.getElementById("prodName").value;
@@ -162,6 +242,14 @@ window.saveProduct = async function() {
         else if (dEnd) discData = { end: dEnd, label: dLabel, percent: parseFloat(dPercent), isPermanent: false };
     }
 
+    // Kumpulkan semua tag dari form
+    let tagsList = [];
+    document.querySelectorAll("#prodTagsContainer .tag-editor-row").forEach(row => {
+        let text = row.querySelector(".tag-text-input").value.trim();
+        let color = row.querySelector(".tag-color-select").value || "#0ea5e9";
+        if (text) tagsList.push({ text, color });
+    });
+
     let payload = {
         name: name, category: document.getElementById("prodCat").value, subcategory: document.getElementById("prodSubcat").value,
         price: parseInt(document.getElementById("prodPrice").value), stock: parseInt(document.getElementById("prodStock").value),
@@ -169,7 +257,8 @@ window.saveProduct = async function() {
         rating: document.getElementById("prodRating").value, sold: parseInt(document.getElementById("prodSold").value),
         popular: document.getElementById("prodPopular").value === "true", discount: discData,
         badgeText: document.getElementById("prodBadgeText").value || "PROSES CEPAT",
-        badgeIcon: document.getElementById("prodBadgeIcon").value || "cepat"
+        badgeIcon: document.getElementById("prodBadgeIcon").value || "cepat",
+        tags: tagsList.length > 0 ? tagsList : "NONE"
     };
 
     try {
@@ -186,9 +275,16 @@ window.editProduct = function(id) {
     document.getElementById("prodPrice").value = p.price; document.getElementById("prodStock").value = p.stock;
     document.getElementById("prodLogo").value = p.logo; document.getElementById("prodDesc").value = p.description || "";
     document.getElementById("prodRating").value = p.rating || "5.0"; document.getElementById("prodSold").value = p.sold || 0;
-    document.getElementById("prodPopular").value = p.popular.toString();
+    document.getElementById("prodPopular").value = (p.popular || false).toString();
     document.getElementById("prodBadgeText").value = p.badgeText || "PROSES CEPAT";
     document.getElementById("prodBadgeIcon").value = p.badgeIcon || "cepat";
+
+    // Muat tag produk ke editor
+    let parsedTags = DEFAULT_PRODUCT_TAGS;
+    if (p.tags === "NONE") parsedTags = [];
+    else if (Array.isArray(p.tags)) parsedTags = p.tags;
+    else if (p.tags && typeof p.tags === "object") parsedTags = Object.values(p.tags);
+    window.renderTagInputs(parsedTags);
     
     if(p.discount) {
         document.getElementById("prodDiscLabel").value = p.discount.label || ""; document.getElementById("prodDiscPercent").value = p.discount.percent || "";
@@ -203,6 +299,7 @@ window.editProduct = function(id) {
 window.resetProdForm = function() {
     document.getElementById("prodId").value = ""; document.querySelectorAll("#tab-produk input, #tab-produk textarea").forEach(i => i.value = "");
     document.getElementById("prodBadgeIcon").value = "cepat";
+    window.renderTagInputs(DEFAULT_PRODUCT_TAGS);
     document.getElementById("formTitleProd").innerText = "Tambah / Edit Produk"; document.getElementById("cancelEditProd").style.display = "none";
 }
 

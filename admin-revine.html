@@ -150,6 +150,16 @@
                     </div>
                 </div>
 
+                <!-- TAG DETAIL PRODUK (HALAMAN CHECKOUT) -->
+                <div style="background: rgba(59, 130, 246, 0.1); padding: 15px; border-radius: 10px; border: 1px solid #3b82f6; margin: 15px 0;">
+                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; gap: 10px;">
+                        <h4 style="font-size: 14px; color: #60a5fa; margin: 0;">🏷️ Tag Detail Produk (Halaman Checkout)</h4>
+                        <button type="button" class="action-btn" style="background: #0ea5e9; color: white; margin: 0; padding: 8px 12px;" onclick="window.addTagRow()">+ Tambah Tag</button>
+                    </div>
+                    <p style="font-size: 11px; color: #9ca3af; margin-bottom: 12px;">Tag yang muncul di bawah judul produk (contoh: Proses Cepat, Full support, Cs 24/7). Bisa edit teks, ganti warna, tambah, atau hapus.</p>
+                    <div id="prodTagsContainer" style="display: flex; flex-direction: column; gap: 8px;"></div>
+                </div>
+
                 <label>Status Populer?</label>
                 <select id="prodPopular"><option value="false">Biasa Saja</option><option value="true">🔥 Populer (Tampil Badge)</option></select>
                 <label>Deskripsi Produk (Gunakan \n untuk baris baru)</label>
