@@ -20,7 +20,7 @@ header {
     justify-content: space-between; 
     padding: 10px 15px; 
     
-    border: 1px solid rgba(255, 255, 255, 0.15); 
+    border: 1px solid rgba(255, 255, 255, 0.18); 
     border-radius: 16px; 
     
     /* Trik Floating Anti-Gagal di Semua HP */
@@ -33,10 +33,10 @@ header {
     z-index: 9999; 
     box-sizing: border-box; 
     
-    background: rgba(15, 23, 42, 0.75); 
-    backdrop-filter: blur(12px); 
-    -webkit-backdrop-filter: blur(12px);
-    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.4); 
+    background: rgba(15, 23, 42, 0.42); 
+    backdrop-filter: blur(14px); 
+    -webkit-backdrop-filter: blur(14px);
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.25); 
     transition: all 0.3s ease;
 }
 
@@ -2005,38 +2005,6 @@ body {
 }
 
 /* ================= TEMA PUTIH / LIGHT MODE (BG AURORA TETAP UTUH) ================= */
-body.light-theme header {
-    background: rgba(255, 255, 255, 0.88);
-    border: 1px solid rgba(255, 255, 255, 0.75);
-    box-shadow: 0 10px 30px rgba(15, 23, 42, 0.16);
-}
-
-body.light-theme .header-left h2 {
-    color: #0f172a;
-}
-
-body.light-theme .nav-menu-desktop a {
-    color: #334155;
-}
-
-body.light-theme .nav-menu-desktop a:hover {
-    color: #0284c7;
-}
-
-body.light-theme .burger span {
-    background: #0f172a;
-}
-
-body.light-theme .theme-toggle-btn {
-    background: rgba(15, 23, 42, 0.07);
-    border-color: #cbd5e1;
-    color: #0f172a;
-}
-
-body.light-theme .theme-toggle-btn:hover {
-    background: rgba(14, 165, 233, 0.12);
-    color: #0284c7;
-}
 
 /* Mobile Menu & Bottom Nav */
 body.light-theme .mobile-menu {

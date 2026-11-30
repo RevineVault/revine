@@ -9,7 +9,45 @@ let currentPrice = 0;
 let currentCategoryData = {}; 
 let activeSubCategory = "ALL";
 let pendingOrderData = null; 
-let currentOrderId = ""; 
+let currentOrderId = "";
+let currentRefNumber = "";
+
+// Helper sensor data pribadi di halaman invoice
+window.maskName = function(name) {
+    if (!name || name === "-") return "-";
+    return String(name).trim().split(/\s+/).map(word => {
+        if (word.length <= 1) return "*";
+        if (word.length === 2) return word[0] + "*";
+        return word[0] + "*".repeat(word.length - 2) + word[word.length - 1];
+    }).join(" ");
+};
+
+window.maskPhone = function(phone) {
+    if (!phone || phone === "-") return "-";
+    let str = String(phone).trim();
+    let hasPlus = str.startsWith("+");
+    let digits = str.replace(/\D/g, "");
+    if (digits.length <= 4) {
+        if (digits.length <= 2) return (hasPlus ? "+" : "") + "*".repeat(digits.length);
+        return (hasPlus ? "+" : "") + digits[0] + "*".repeat(digits.length - 2) + digits[digits.length - 1];
+    }
+    // Sensor tepat 4 angka di tengah
+    let start = Math.floor((digits.length - 4) / 2);
+    let masked = digits.slice(0, start) + "****" + digits.slice(start + 4);
+    return (hasPlus ? "+" : "") + masked;
+};
+
+window.maskEmail = function(email) {
+    if (!email || email === "-") return "-";
+    let str = String(email).trim();
+    let parts = str.split("@");
+    if (parts.length !== 2) return str;
+    let local = parts[0];
+    let domain = parts[1];
+    if (local.length <= 1) return "*@" + domain;
+    if (local.length === 2) return local[0] + "*@" + domain;
+    return local[0] + "*".repeat(local.length - 2) + local[local.length - 1] + "@" + domain;
+};
 // Bikin kode unik global (0 - 100) biar nggak berubah pas ganti metode pembayaran
 window.kodeUnik = Math.floor(Math.random() * 101);
 window.adminWA = "6283898777946"; // Nomor default jika Firebase belum selesai memuat
@@ -814,6 +852,7 @@ window.proceedToWA = async function() {
         if (!result.success) throw new Error(result.error || "Gagal memproses pesanan di server.");
 
         currentOrderId = result.orderId;
+        currentRefNumber = result.noReferensi || "-";
         currentPrice = result.finalPrice;
         let waktuExpiredMutlak = result.expiredAt;
 
@@ -821,6 +860,7 @@ window.proceedToWA = async function() {
         if (!localHistory.find(h => h.id === currentOrderId)) {
             localHistory.unshift({
                 id: currentOrderId,
+                noReferensi: currentRefNumber,
                 date: new Date().toLocaleDateString('id-ID'),
                 product: pendingOrderData.productNameSummary,
                 price: currentPrice,
@@ -833,10 +873,13 @@ window.proceedToWA = async function() {
         localStorage.setItem("lastView", JSON.stringify({ view: 'payment', id: currentOrderId }));
 
         document.getElementById("payOrderId").innerText = currentOrderId;
+        if (document.getElementById("payRefNumber")) document.getElementById("payRefNumber").innerText = currentRefNumber;
         document.getElementById("payTotalDisplay").innerText = "Rp" + Math.floor(currentPrice).toLocaleString();
         document.getElementById("payProductName").innerText = pendingOrderData.productNameSummary; 
         document.getElementById("payMethodDisplay").innerText = pendingOrderData.payment; 
-        document.getElementById("payWANumber").innerText = pendingOrderData.wa;
+        if (document.getElementById("payNama")) document.getElementById("payNama").innerText = window.maskName(pendingOrderData.nama);
+        document.getElementById("payWANumber").innerText = window.maskPhone(pendingOrderData.wa);
+        if (document.getElementById("payEmail")) document.getElementById("payEmail").innerText = window.maskEmail(pendingOrderData.email);
         document.getElementById("payCatatan").innerText = pendingOrderData.catatan || "-";
 
         startPaymentTimer(waktuExpiredMutlak); 
@@ -962,7 +1005,8 @@ window.listenToOrderStatus = function(orderId) {
 
 window.konfirmasiKeWA = function() {
     let adminWA = window.adminWA || "6283898777946";
-    let textWA = `*ORDER REVINE VAULT*\n\nOrder ID: *${currentOrderId}*\nStatus di Web: Selesai\n\n_Halo admin, pembayaran pesanan saya sudah dikonfirmasi. Mohon data pesanannya ya!_`;
+    let refLine = currentRefNumber && currentRefNumber !== "-" ? `\nNo Referensi: *${currentRefNumber}*` : "";
+    let textWA = `*ORDER REVINE VAULT*\n\nOrder ID: *${currentOrderId}*${refLine}\nStatus di Web: Selesai\n\n_Halo admin, pembayaran pesanan saya sudah dikonfirmasi. Mohon data pesanannya ya!_`;
     window.open(`https://wa.me/${adminWA}?text=${encodeURIComponent(textWA)}`, "_blank");
 }
 /* ==========================================
@@ -1201,14 +1245,18 @@ window.restorePaymentPage = async function(orderId) {
         const res = await fetch(`https://stockrv-fce01-default-rtdb.asia-southeast1.firebasedatabase.app/orders/${orderId}.json`);
 const orderData = await res.json();
 if (orderData) {
-            currentOrderId = orderId;
-            
-            document.getElementById("payOrderId").innerText = orderId;
-            document.getElementById("payProductName").innerText = orderData.productName;
-            document.getElementById("payMethodDisplay").innerText = orderData.payment;
-            document.getElementById("payWANumber").innerText = orderData.waNumber;
-            document.getElementById("payCatatan").innerText = orderData.catatan || orderData.note || "-";
-            document.getElementById("payTotalDisplay").innerText = "Rp" + Math.floor(orderData.price).toLocaleString();
+    currentOrderId = orderId;
+    currentRefNumber = orderData.noReferensi || "-";
+    
+    document.getElementById("payOrderId").innerText = orderId;
+    if (document.getElementById("payRefNumber")) document.getElementById("payRefNumber").innerText = currentRefNumber;
+    document.getElementById("payProductName").innerText = orderData.productName;
+    document.getElementById("payMethodDisplay").innerText = orderData.payment;
+    if (document.getElementById("payNama")) document.getElementById("payNama").innerText = window.maskName(orderData.nama);
+    document.getElementById("payWANumber").innerText = window.maskPhone(orderData.waNumber);
+    if (document.getElementById("payEmail")) document.getElementById("payEmail").innerText = window.maskEmail(orderData.email);
+    document.getElementById("payCatatan").innerText = orderData.catatan || orderData.note || "-";
+    document.getElementById("payTotalDisplay").innerText = "Rp" + Math.floor(orderData.price).toLocaleString();
             
             let optDetail = null;
             if (orderData.paymentOptionId) {
@@ -1359,6 +1407,7 @@ const data = await res.json();
 if (data) {
             
             document.getElementById("resOrderId").innerText = orderId;
+            if (document.getElementById("resRefNumber")) document.getElementById("resRefNumber").innerText = data.noReferensi || "-";
             document.getElementById("resDate").innerText = data.date || "-";
             document.getElementById("resProduct").innerText = data.productName;
             document.getElementById("resMethod").innerText = data.payment;

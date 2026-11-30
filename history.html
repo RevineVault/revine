@@ -159,14 +159,16 @@
             for (let i = 0; i < localHistory.length; i++) {
                 let order = localHistory[i];
                 let realtimeStatus = order.status;
+                let realtimeRef = order.noReferensi || "-";
 
-                // Sync status dengan Firebase secara Realtime
+                // Sync status & No Referensi dengan Firebase secara Realtime
                 try {
                     let snap = await get(ref(db, "orders/" + order.id));
                     if (snap.exists()) {
                         realtimeStatus = snap.val().status;
-                        // Update status di lokal biar tetap tersinkronisasi
+                        realtimeRef = snap.val().noReferensi || realtimeRef;
                         localHistory[i].status = realtimeStatus;
+                        localHistory[i].noReferensi = realtimeRef;
                     }
                 } catch(e) { console.error("Gagal sync status", e); }
 
@@ -199,7 +201,10 @@
                 html += `
                 <div class="history-card ${cardClass}" ${clickAction}>
                     <div class="h-header">
-                        <span class="h-id">${order.id}</span>
+                        <div>
+                            <span class="h-id">${order.id}</span>
+                            ${realtimeRef && realtimeRef !== "-" ? `<div style="font-size: 11px; color: #94a3b8; font-family: monospace; margin-top: 2px;">Ref: ${realtimeRef}</div>` : ""}
+                        </div>
                         <span class="h-date">${order.date}</span>
                     </div>
                     <div style="display: flex; justify-content: space-between; align-items: flex-end;">
