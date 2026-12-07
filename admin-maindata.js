@@ -839,6 +839,101 @@ window.deletePayCategory = async function(id, name) {
     logAdminAction(`Hapus Kategori Pembayaran: ${name}`);
 };
 
+window.togglePayInstrUI = function() {
+    let type = document.getElementById("payOptInstrType")?.value || "transfer";
+    let label = document.getElementById("payOptInstrLabel");
+    let input = document.getElementById("payOptInstrDetail");
+    let helper = document.getElementById("qrisDynamicHelper");
+    let statusEl = document.getElementById("qrisScanStatus");
+
+    if (type === "qris_dynamic") {
+        if (label) label.innerText = "Raw String QRIS Statis (000201...)";
+        if (input) input.placeholder = "00020101021126...5802ID...6304XXXX";
+        if (helper) helper.style.display = "block";
+    } else if (type === "qris") {
+        if (label) label.innerText = "Link Gambar QRIS (URL)";
+        if (input) input.placeholder = "https://i.imgur.com/...";
+        if (helper) helper.style.display = "none";
+        if (statusEl) statusEl.innerText = "";
+    } else {
+        if (label) label.innerText = "Nomor E-Wallet / Rekening / VA";
+        if (input) input.placeholder = "Contoh: 0896-3642-9860";
+        if (helper) helper.style.display = "none";
+        if (statusEl) statusEl.innerText = "";
+    }
+};
+
+window.extractQrisFromImage = function(event) {
+    let file = event.target.files[0];
+    let statusEl = document.getElementById("qrisScanStatus");
+    if (!file) return;
+
+    if (typeof jsQR !== "function") {
+        if (statusEl) {
+            statusEl.style.color = "#ef4444";
+            statusEl.innerText = "❌ Library jsQR belum termuat. Silakan refresh atau tempel raw string manual.";
+        }
+        return;
+    }
+
+    if (statusEl) {
+        statusEl.style.color = "#f59e0b";
+        statusEl.innerText = "⏳ Sedang memindai kode QRIS dari gambar...";
+    }
+
+    let reader = new FileReader();
+    reader.onload = function(e) {
+        let img = new Image();
+        img.onload = function() {
+            let canvas = document.createElement("canvas");
+            let ctx = canvas.getContext("2d");
+
+            // Batasi ukuran maks 1200px agar hasil scan cepat & akurat
+            let maxDim = 1200;
+            let width = img.width;
+            let height = img.height;
+            if (width > maxDim || height > maxDim) {
+                let scale = maxDim / Math.max(width, height);
+                width = Math.round(width * scale);
+                height = Math.round(height * scale);
+            }
+
+            canvas.width = width;
+            canvas.height = height;
+            ctx.fillStyle = "#ffffff";
+            ctx.fillRect(0, 0, width, height);
+            ctx.drawImage(img, 0, 0, width, height);
+
+            let imageData = ctx.getImageData(0, 0, width, height);
+            let code = jsQR(imageData.data, imageData.width, imageData.height, { inversionAttempts: "attemptBoth" });
+
+            if (code && code.data) {
+                let raw = code.data.trim();
+                document.getElementById("payOptInstrDetail").value = raw;
+                if (!raw.startsWith("000201") || !raw.includes("5802ID")) {
+                    if (statusEl) {
+                        statusEl.style.color = "#f59e0b";
+                        statusEl.innerText = "⚠️ QR terbaca, tetapi formatnya bukan QRIS Indonesia (000201...5802ID). Cek lagi gambarnya.";
+                    }
+                } else {
+                    if (statusEl) {
+                        statusEl.style.color = "#10b981";
+                        statusEl.innerText = "✅ Raw string QRIS berhasil diekstrak! Klik SIMPAN OPSI PEMBAYARAN di bawah.";
+                    }
+                }
+            } else {
+                if (statusEl) {
+                    statusEl.style.color = "#ef4444";
+                    statusEl.innerText = "❌ QR tidak terbaca. Crop khusus bagian kotak QR-nya saja lalu coba lagi.";
+                }
+            }
+            event.target.value = "";
+        };
+        img.src = e.target.result;
+    };
+    reader.readAsDataURL(file);
+};
+
 function renderPayOptions() {
     let tbody = document.getElementById("tableBodyPayOpt");
     if (!tbody) return;
@@ -852,10 +947,13 @@ function renderPayOptions() {
         let feeFlat = parseFloat(o.feeFlat) || 0;
         let feePct = parseFloat(o.feePercent) || 0;
         let subPreview = formatAdminFeeText(feeFlat, feePct, o.subtext);
+        let dynamicBadge = o.instructionType === "qris_dynamic"
+            ? ` <span style="background:rgba(16,185,129,0.2);color:#10b981;padding:2px 6px;border-radius:4px;font-size:10px;font-weight:bold;">⚡ DINAMIS</span>`
+            : "";
 
         html += `<tr>
             <td>${renderLogoHtml(o.logo)}</td>
-            <td><b>${o.name}</b><br><small style="color:#0ea5e9;">${catName}</small></td>
+            <td><b>${o.name}</b>${dynamicBadge}<br><small style="color:#0ea5e9;">${catName}</small></td>
             <td>Rp ${Math.floor(feeFlat).toLocaleString('id-ID')} + ${feePct}%</td>
             <td style="font-size:12px;color:#cbd5e1;">${subPreview}</td>
             <td>
@@ -888,6 +986,13 @@ window.savePayOption = async function() {
 
     if (!categoryId) return alert("Pilih kategori pembayaran dulu!");
     if (!name) return alert("Isi nama opsi pembayaran!");
+
+    if (instructionType === "qris_dynamic") {
+        if (!instructionDetail) return alert("Isi Raw String QRIS atau scan gambar QRIS statis terlebih dahulu!");
+        if (!instructionDetail.startsWith("000201") || !instructionDetail.includes("5802ID")) {
+            return alert("❌ Format Raw String QRIS tidak valid! Pastikan diawali '000201' dan mengandung '5802ID' (bukan URL gambar).");
+        }
+    }
 
     let payload = {
         categoryId, name, logo, feeFlat, feePercent, order, subtext,
@@ -923,6 +1028,7 @@ window.editPayOption = function(id) {
     document.getElementById("payOptInstrDetail").value = o.instructionDetail || "";
     document.getElementById("payOptAccountName").value = o.accountName || "";
 
+    window.togglePayInstrUI();
     window.previewPayOptLogo();
     document.getElementById("formTitlePayOpt").innerText = "📝 Mengedit Opsi: " + o.name;
     document.getElementById("cancelEditPayOpt").style.display = "block";
@@ -933,6 +1039,9 @@ window.resetPayOptForm = function() {
     document.getElementById("payOptId").value = "";
     ["payOptName", "payOptLogo", "payOptFeeFlat", "payOptFeePercent", "payOptOrder", "payOptSubtext", "payOptInstrDetail", "payOptAccountName"]
         .forEach(elId => { let el = document.getElementById(elId); if (el) el.value = ""; });
+    let instrType = document.getElementById("payOptInstrType");
+    if (instrType) instrType.value = "transfer";
+    window.togglePayInstrUI();
     document.getElementById("payOptLogoPreview").innerHTML = "";
     document.getElementById("formTitlePayOpt").innerText = "💳 2. Tambah / Edit Opsi Pembayaran";
     document.getElementById("cancelEditPayOpt").style.display = "none";

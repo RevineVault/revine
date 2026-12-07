@@ -8,6 +8,8 @@
     
     <!-- Library Chart.js (Grafik Profesional & Responsif) -->
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <!-- Library jsQR (Auto-Ekstrak Raw String dari Gambar QRIS Statis) -->
+    <script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js"></script>
     
     <style>
         * { margin: 0; padding: 0; box-sizing: border-box; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
@@ -273,13 +275,31 @@
                     <div class="grid-3">
                         <div>
                             <label>Tipe Instruksi</label>
-                            <select id="payOptInstrType">
+                            <select id="payOptInstrType" onchange="window.togglePayInstrUI()">
                                 <option value="transfer">Nomor E-Wallet / Rekening / VA</option>
-                                <option value="qris">Gambar QRIS (URL)</option>
+                                <option value="qris">Gambar QRIS Statis (URL)</option>
+                                <option value="qris_dynamic">QRIS Dinamis (Auto Nominal)</option>
                             </select>
                         </div>
-                        <div><label>Nomor Tujuan / Link Gambar QRIS</label><input type="text" id="payOptInstrDetail" placeholder="0896-xxxx atau https://i.imgur.com/..."></div>
+                        <div>
+                            <label id="payOptInstrLabel">Nomor Tujuan / Link Gambar QRIS</label>
+                            <input type="text" id="payOptInstrDetail" placeholder="0896-xxxx atau https://i.imgur.com/...">
+                        </div>
                         <div><label>Atas Nama (A/N)</label><input type="text" id="payOptAccountName" placeholder="Contoh: ILYAS MAULANA YUSUF"></div>
+                    </div>
+
+                    <!-- Helper khusus QRIS Dinamis: Upload gambar QRIS statis biar raw string otomatis terisi -->
+                    <div id="qrisDynamicHelper" style="display: none; margin-top: 12px; padding: 12px; background: rgba(15, 23, 42, 0.7); border: 1px dashed #0ea5e9; border-radius: 8px;">
+                        <div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;">
+                            <div style="font-size: 12px; color: #cbd5e1;">
+                                <b style="color: #38bdf8;">⚡ Ekstrak Otomatis:</b> Upload gambar QRIS statis untuk mengambil <i>raw string</i> otomatis, atau tempel manual di kolom di atas.
+                            </div>
+                            <div>
+                                <input type="file" id="qrisRawFileInput" accept="image/*" style="display: none;" onchange="window.extractQrisFromImage(event)">
+                                <button type="button" class="action-btn" style="background: #0ea5e9; color: white; margin: 0; padding: 8px 14px;" onclick="document.getElementById('qrisRawFileInput').click()">📷 Scan Gambar QRIS</button>
+                            </div>
+                        </div>
+                        <div id="qrisScanStatus" style="font-size: 11px; color: #94a3b8; margin-top: 8px;"></div>
                     </div>
                 </div>
 

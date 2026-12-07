@@ -450,7 +450,7 @@ function showPrice(data) {
     let price = data.price || 0;
     let final = price;
     let totalDiscount = 0;
-    let hasProductDiscount = false;
+    let hasAnyDiscount = false;
 
     if(document.getElementById("sumProduct")) document.getElementById("sumProduct").innerText = data.name || "Produk";
     if(document.getElementById("sumSubtotal")) document.getElementById("sumSubtotal").innerText = "Rp" + price.toLocaleString();
@@ -465,11 +465,14 @@ function showPrice(data) {
         }
         if(isDiscountValid) { 
             final = price - (price * (data.discount.percent || 0) / 100); 
-            hasProductDiscount = true; 
+            hasAnyDiscount = true; 
         }
     }
 
-    if(discountPercent > 0) final = final - (final * discountPercent / 100);
+    if(discountPercent > 0) {
+        final = final - (final * discountPercent / 100);
+        hasAnyDiscount = true;
+    }
     totalDiscount = price - final;
     
     let discountRow = document.getElementById("sumDiscountRow");
@@ -478,10 +481,10 @@ function showPrice(data) {
         if(discountRow) discountRow.style.display = "flex";
     } else { if(discountRow) discountRow.style.display = "none"; }
 
-    let roundedFinal = final;
+    let roundedFinal = Math.floor(final);
     let serviceFeeRow = document.getElementById("sumServiceFeeRow");
     
-    if (hasProductDiscount && final % 1000 !== 0) { 
+    if (hasAnyDiscount && final % 1000 !== 0) { 
         roundedFinal = Math.ceil(final / 1000) * 1000;
         let serviceFee = roundedFinal - final;
         if(serviceFeeRow) serviceFeeRow.style.display = "flex";
@@ -505,9 +508,9 @@ function showPrice(data) {
         systemFeeText.innerText = "+ Rp" + systemFee.toLocaleString();
     }
 
-    // --- UPDATE TOTAL AKHIR ---
-    currentPrice = roundedFinal + systemFee; 
-    if(document.getElementById("sumTotal")) document.getElementById("sumTotal").innerText = "Rp" + Math.floor(currentPrice).toLocaleString();
+    // --- UPDATE TOTAL AKHIR (DIJAMIN BULAT) ---
+    currentPrice = Math.floor(roundedFinal + systemFee); 
+    if(document.getElementById("sumTotal")) document.getElementById("sumTotal").innerText = "Rp" + currentPrice.toLocaleString();
     window.updateAccordionPrices();
 }
 
@@ -667,8 +670,8 @@ window.showCartPrice = function() {
     }
 
     // --- UPDATE TOTAL AKHIR ---
-    currentPrice = roundedFinal + systemFee;
-    if(document.getElementById("sumTotal")) document.getElementById("sumTotal").innerText = "Rp" + Math.floor(currentPrice).toLocaleString();
+    currentPrice = Math.floor(roundedFinal + systemFee);
+    if(document.getElementById("sumTotal")) document.getElementById("sumTotal").innerText = "Rp" + currentPrice.toLocaleString();
     window.updateAccordionPrices();
 };
 
@@ -889,7 +892,7 @@ window.proceedToWA = async function() {
             window.updateCartBadge();
         }
 
-        setPaymentInstruction(pendingOrderData.payment);
+        setPaymentInstruction(pendingOrderData.payment, window.selectedPaymentOption, currentPrice);
         closeConfirmModal();
         hide(".banner"); hide(".flashsale"); hide(".best"); hide(".category"); hide(".popular-section"); 
         hide("#productList"); hide("#productPage"); hide("#cekPesananPage");
@@ -905,12 +908,34 @@ window.proceedToWA = async function() {
     }
 }
 
-window.setPaymentInstruction = function(method, optData = null) {
+window.setPaymentInstruction = function(method, optData = null, amount = 0) {
     let qrisSec = document.getElementById("qrisSection");
-    if(!qrisSec) return;
+    if (!qrisSec) return;
+
+    // Reset / sembunyikan QRIS dinamis dulu tiap ganti instruksi
+    if (typeof window.hideDynamicQRIS === "function") window.hideDynamicQRIS();
+    qrisSec.style.display = "block";
 
     let opt = optData || window.selectedPaymentOption;
     if (opt && opt.instructionDetail) {
+        // Khusus QRIS Dinamis (sembunyikan kotak #qrisSection biar nggak muncul kotak kosong)
+        if (opt.instructionType === "qris_dynamic") {
+            qrisSec.style.display = "none";
+            qrisSec.innerHTML = "";
+
+            let basePrice = typeof currentPrice !== "undefined" ? currentPrice : 0;
+            let finalAmount = Math.floor(Number(amount || basePrice || 0));
+            if (!finalAmount) {
+                let dispText = document.getElementById("payTotalDisplay")?.innerText || "";
+                finalAmount = parseInt(dispText.replace(/[^\d]/g, ""), 10) || 0;
+            }
+
+            if (typeof window.renderDynamicQRIS === "function") {
+                window.renderDynamicQRIS(opt.instructionDetail, finalAmount);
+            }
+            return;
+        }
+
         if (opt.instructionType === "qris") {
             let imgUrl = window.convertGithubMediaUrl(opt.instructionDetail);
             qrisSec.innerHTML = `<p style="color: white; margin-bottom: 10px;">Scan ${opt.name || method} ini untuk membayar:</p><img src="${imgUrl}" style="width: 200px; border-radius: 10px; margin-bottom: 10px; background:white; padding:10px;"><br><p style="font-size: 12px; color: #cbd5e1;">Pastikan nominal sesuai dengan Total Bayar.</p>`;
@@ -928,7 +953,7 @@ window.setPaymentInstruction = function(method, optData = null) {
     } else {
         qrisSec.innerHTML = `<p style="color: white; margin-bottom: 10px;">Transfer ke Rekening ${method}:</p><h2 style="color: #10b981;">901547937250</h2><p style="font-size: 12px; color: #cbd5e1; margin-top: 10px;">A/N: ILYAS MAULANA YUSUF</p>`;
     }
-}
+};
 
 /* ==========================================
    REAL-TIME UPDATE & TOMBOL LANJUT WA
@@ -1265,7 +1290,7 @@ if (orderData) {
                     optDetail = await oRes.json();
                 } catch(e) {}
             }
-            setPaymentInstruction(orderData.payment, optDetail);
+            setPaymentInstruction(orderData.payment, optDetail, orderData.price);
             
             // CEK STATUS DULU BRAY BIAR GA KETIMPA EXPIRED
             let statusStr = String(orderData.status || "");
@@ -2185,3 +2210,156 @@ document.addEventListener("DOMContentLoaded", () => {
     const savedTheme = localStorage.getItem("rv_theme") || "light";
     window.applyTheme(savedTheme);
 });
+
+// =======================================================
+// ⚡ ENGINE QRIS DINAMIS (EMVCo TLV + CRC16 + DOWNLOAD PNG)
+// =======================================================
+window.lastDynamicQrisAmount = 0;
+
+window.calculateQRISCRC16 = function(str) {
+    let crc = 0xFFFF;
+    for (let c = 0; c < str.length; c++) {
+        crc ^= str.charCodeAt(c) << 8;
+        for (let i = 0; i < 8; i++) {
+            if (crc & 0x8000) {
+                crc = (crc << 1) ^ 0x1021;
+            } else {
+                crc = crc << 1;
+            }
+            crc &= 0xFFFF;
+        }
+    }
+    return crc.toString(16).toUpperCase().padStart(4, "0");
+};
+
+window.generateDynamicQRIS = function(rawQrisStatis, amount) {
+    const cleanAmount = Math.floor(Number(amount));
+    if (!rawQrisStatis || isNaN(cleanAmount) || cleanAmount <= 0) {
+        return null;
+    }
+
+    const raw = rawQrisStatis.trim();
+    const amountStr = cleanAmount.toString();
+    const tag54 = "54" + amountStr.length.toString().padStart(2, "0") + amountStr;
+
+    // Parse top-level EMVCo TLV (aman meski Tag 54 sudah ada sebelumnya)
+    let i = 0;
+    let tags = [];
+    let parseOk = true;
+
+    while (i + 4 <= raw.length) {
+        let tag = raw.slice(i, i + 2);
+        let len = parseInt(raw.slice(i + 2, i + 4), 10);
+        if (isNaN(len) || i + 4 + len > raw.length) {
+            parseOk = false;
+            break;
+        }
+        let val = raw.slice(i + 4, i + 4 + len);
+        tags.push({ tag, val });
+        i += 4 + len;
+    }
+
+    let payloadWithoutCrc = "";
+
+    if (parseOk && tags.length > 0) {
+        let inserted54 = false;
+        for (let item of tags) {
+            if (item.tag === "63") continue; // Buang CRC lama
+            if (item.tag === "54") continue; // Buang nominal lama jika ada
+
+            let val = item.val;
+            if (item.tag === "01") val = "12"; // Ubah statis (11) -> dinamis (12)
+
+            if (item.tag === "58" && !inserted54) {
+                payloadWithoutCrc += tag54;
+                inserted54 = true;
+            }
+            payloadWithoutCrc += item.tag + val.length.toString().padStart(2, "0") + val;
+        }
+        if (!inserted54) payloadWithoutCrc += tag54;
+        payloadWithoutCrc += "6304";
+    } else {
+        // Fallback jika string memakai struktur standar split 5802ID
+        let qris = raw.slice(0, -4).replace("010211", "010212");
+        let parts = qris.split("5802ID");
+        if (parts.length !== 2) return null;
+        payloadWithoutCrc = parts[0] + tag54 + "5802ID" + parts[1];
+        if (!payloadWithoutCrc.endsWith("6304")) payloadWithoutCrc += "6304";
+    }
+
+    return payloadWithoutCrc + window.calculateQRISCRC16(payloadWithoutCrc);
+};
+
+window.renderDynamicQRIS = function(rawQrisStatis, amount) {
+    const qrisSection = document.getElementById("qrisSection");
+    const wrapper = document.getElementById("qrisDynamicWrapper");
+    const canvas = document.getElementById("qrisDynamicCanvas");
+    if (!wrapper || !canvas) return false;
+
+    const cleanAmount = Math.floor(Number(amount));
+    const dynamicString = window.generateDynamicQRIS(rawQrisStatis, cleanAmount);
+
+    if (!dynamicString || typeof QRious !== "function") {
+        console.error("Gagal generate QRIS Dinamis / library QRious belum termuat.");
+        return false;
+    }
+
+    if (qrisSection) {
+        qrisSection.style.display = "none";
+    }
+
+    new QRious({
+        element: canvas,
+        value: dynamicString,
+        size: 300,
+        level: "M",
+        background: "#ffffff",
+        foreground: "#000000"
+    });
+
+    window.lastDynamicQrisAmount = cleanAmount;
+    wrapper.style.display = "block";
+    return true;
+};
+
+window.hideDynamicQRIS = function() {
+    const qrisSection = document.getElementById("qrisSection");
+    const wrapper = document.getElementById("qrisDynamicWrapper");
+    if (wrapper) wrapper.style.display = "none";
+    if (qrisSection) {
+        qrisSection.style.display = "block";
+        const staticImg = qrisSection.querySelector("img");
+        if (staticImg) staticImg.style.display = "";
+    }
+};
+
+window.downloadDynamicQRIS = function() {
+    const srcCanvas = document.getElementById("qrisDynamicCanvas");
+    if (!srcCanvas) return;
+
+    const padding = 28;
+    const footerHeight = 46;
+    const outCanvas = document.createElement("canvas");
+    outCanvas.width = srcCanvas.width + padding * 2;
+    outCanvas.height = srcCanvas.height + padding * 2 + footerHeight;
+
+    const ctx = outCanvas.getContext("2d");
+    // Background putih wajib ada (quiet zone) biar scanner DANA/GoPay/m-Banking langsung baca
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(0, 0, outCanvas.width, outCanvas.height);
+
+    ctx.drawImage(srcCanvas, padding, padding);
+
+    const nominalText = window.lastDynamicQrisAmount > 0
+        ? "Total Bayar: Rp" + window.lastDynamicQrisAmount.toLocaleString("id-ID")
+        : "QRIS Dinamis Revine Vault";
+    ctx.fillStyle = "#0f172a";
+    ctx.font = "bold 16px sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText(nominalText, outCanvas.width / 2, srcCanvas.height + padding + 32);
+
+    const link = document.createElement("a");
+    link.download = `QRIS-Revine-${window.lastDynamicQrisAmount || Date.now()}.png`;
+    link.href = outCanvas.toDataURL("image/png");
+    link.click();
+};
