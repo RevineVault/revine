@@ -1011,6 +1011,7 @@ window.listenToOrderStatus = function(orderId) {
                 if(uploadArea) uploadArea.style.display = "none";
                 
                 if(qrisSec) qrisSec.innerHTML = `<h3 style="color: #ef4444;">Pembayaran Dibatalkan ❌</h3><p style="color: #cbd5e1; margin-top: 10px; font-size: 14px;">Pesanan ini telah dibatalkan atau kedaluwarsa.</p>`;
+                if (typeof window.hideDynamicQRIS === "function") window.hideDynamicQRIS();
                 if(btnConfirm) { btnConfirm.disabled = true; btnConfirm.innerText = "Pesanan Dibatalkan"; btnConfirm.style.background = "#ef4444"; btnConfirm.style.cursor = "not-allowed"; }
             }
             else if (data.status.includes("Manual") || data.status.includes("Proses")) {
@@ -1049,6 +1050,7 @@ window.startPaymentTimer = function(expireTimeTimestamp) {
 
         // Kalau waktu habis
         if (sisaWaktu <= 0) {
+            if (typeof window.hideDynamicQRIS === "function") window.hideDynamicQRIS();
             clearInterval(paymentTimerInterval);
             if (display) display.textContent = "00:00";
             handlePaymentExpired(); 
@@ -1283,22 +1285,26 @@ if (orderData) {
     document.getElementById("payCatatan").innerText = orderData.catatan || orderData.note || "-";
     document.getElementById("payTotalDisplay").innerText = "Rp" + Math.floor(orderData.price).toLocaleString();
             
-            let optDetail = null;
-            if (orderData.paymentOptionId) {
-                try {
-                    let oRes = await fetch(`https://stockrv-fce01-default-rtdb.asia-southeast1.firebasedatabase.app/payment_options/${orderData.paymentOptionId}.json`);
-                    optDetail = await oRes.json();
-                } catch(e) {}
-            }
-            setPaymentInstruction(orderData.payment, optDetail, orderData.price);
-            
-            // CEK STATUS DULU BRAY BIAR GA KETIMPA EXPIRED
+            // CEK STATUS DULU BIAR QRIS TIDAK SEMPAT KEDIP DI ORDER BATAL/SELESAI
             let statusStr = String(orderData.status || "");
-            if (statusStr !== "Selesai" && !statusStr.includes("Batal") && !statusStr.includes("Expired")) {
-    // Tarik sisa waktu expired dari database, kalau kosong (order lama), kasih waktu 10 menit
-    let waktuExp = orderData.expiredAt || (Date.now() + (10 * 60 * 1000));
-    startPaymentTimer(waktuExp);
-}
+            let isClosedOrder = statusStr === "Selesai" || statusStr.includes("Batal") || statusStr.includes("Expired") || statusStr.includes("Kedaluwarsa");
+
+            if (!isClosedOrder) {
+                let optDetail = null;
+                if (orderData.paymentOptionId) {
+                    try {
+                        let oRes = await fetch(`https://stockrv-fce01-default-rtdb.asia-southeast1.firebasedatabase.app/payment_options/${orderData.paymentOptionId}.json`);
+                        optDetail = await oRes.json();
+                    } catch(e) {}
+                }
+                setPaymentInstruction(orderData.payment, optDetail, orderData.price);
+
+                // Tarik sisa waktu expired dari database, kalau kosong (order lama), kasih waktu 10 menit
+                let waktuExp = orderData.expiredAt || (Date.now() + (10 * 60 * 1000));
+                startPaymentTimer(waktuExp);
+            } else {
+                if (typeof window.hideDynamicQRIS === "function") window.hideDynamicQRIS();
+            }
             
             hide(".banner"); hide(".flashsale"); hide(".best"); hide(".category"); hide(".popular-section");
             hide("#productList"); hide("#productPage"); hide("#cekPesananPage");
@@ -2363,3 +2369,39 @@ window.downloadDynamicQRIS = function() {
     link.href = outCanvas.toDataURL("image/png");
     link.click();
 };
+
+
+// Pengaman otomatis: sembunyikan QRIS Dinamis tiap #qrisSection berubah jadi pesan batal/expired
+(function initDynamicQrisAutoHide() {
+    const checkAndHide = (qrisSec) => {
+        const text = (qrisSec.textContent || "").toLowerCase();
+        if (
+            text.includes("dibatalkan") ||
+            text.includes("expired") ||
+            text.includes("waktu habis") ||
+            text.includes("ditolak") ||
+            text.includes("berhasil")
+        ) {
+            if (typeof window.hideDynamicQRIS === "function") {
+                window.hideDynamicQRIS();
+            }
+        }
+    };
+
+    const startObserver = () => {
+        const qrisSec = document.getElementById("qrisSection");
+        if (!qrisSec || qrisSec.dataset.qrisObserverAttached) return;
+        qrisSec.dataset.qrisObserverAttached = "1";
+
+        checkAndHide(qrisSec);
+
+        const observer = new MutationObserver(() => checkAndHide(qrisSec));
+        observer.observe(qrisSec, { childList: true, subtree: true, characterData: true });
+    };
+
+    if (document.readyState === "loading") {
+        document.addEventListener("DOMContentLoaded", startObserver);
+    } else {
+        startObserver();
+    }
+})();
